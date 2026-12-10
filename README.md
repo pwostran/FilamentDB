@@ -5,10 +5,34 @@ Keeps a history of your 3D printer filament calibrations (flow ratio, pressure a
 - **Brand → material → subtypes → color → calibrations.** A product line is a brand + material plus subtype tags, e.g. Sunlu / PLA with the subtypes Plus + Matte. Each line has its own default temperature and pressure advance (PA). The home page groups lines by brand and material, and the subtype buttons filter the list. You can add and rename subtypes under Admin.
 - **Calibration** = date + printer model + nozzle + 12 wall measurements from a calibration cube (4 sides × bottom/middle/top). Flow = target line width (default 0.48) ÷ the average of the four side averages. It's shown live as you type, and Enter moves to the next box. PA, temperature and notes are optional.
 - **Optional pass 2:** reprint the cube at the pass-1 flow and measure it again. The final flow is the pass-1 flow × (0.48 ÷ the pass-2 average). If you printed at a different flow, enter that value instead.
-- **History** for each color: a full table plus a chart of flow and PA over time, grouped by printer and nozzle.
+- **History** for each color: every calibration run in a table, grouped by printer and nozzle.
 - **Colors:** a searchable list of about 150 color names, plus the colors you've already used. Transparent and dual/tri-color filaments are supported.
 - **Users:** Admin (everything), Editor (add and edit), View Only.
 - **Backup & Restore** under Admin: download a backup file, or upload one to restore it.
+
+## Screenshots
+
+**Filaments:** product lines grouped by brand and material, with subtype filters and search.
+
+![Home page](docs/screenshots/home-light.png)
+
+**Calibration history** for one color, grouped by printer and nozzle (pass 1 → pass 2 shown under the flow).
+
+![Calibration history](docs/screenshots/history.png)
+
+**New calibration:** enter the 12 wall measurements and the flow is calculated as you type.
+
+![New calibration](docs/screenshots/calibrate.png)
+
+<table>
+<tr><td width="70%"><b>Dark mode</b> (follows your system setting)</td><td><b>Phone</b></td></tr>
+<tr><td><img src="docs/screenshots/home-dark.png" alt="Dark mode"></td><td><img src="docs/screenshots/phone.png" alt="Phone view"></td></tr>
+</table>
+
+**Admin:** users and roles, plus backup and restore.
+
+![Users](docs/screenshots/admin-users.png)
+![Backup and restore](docs/screenshots/admin-backup.png)
 
 ## 1. Server
 
