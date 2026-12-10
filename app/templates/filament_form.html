@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block content %}
+<form method="post" action="/filaments/save" class="card narrow">
+  <h1>{{ 'Edit' if filament else 'New' }} Filament Color</h1>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if filament %}<input type="hidden" name="id" value="{{ filament.id }}">{% endif %}
+  <label>Product Line
+    <select name="product_line_id" required>
+      {% for l in lines %}<option value="{{ l.id }}" {% if l.id == line_id %}selected{% endif %}>{{ l.brand }} {{ l.name }}</option>{% endfor %}
+    </select>
+  </label>
+
+  <label>Find a Color
+    <input type="search" id="csearch" placeholder="Type a color, e.g. teal, sky blue, clear…" autocomplete="off">
+  </label>
+  <div id="cresults" class="cresults"></div>
+
+  <label>Color Name <input name="color" id="cname" list="colors" value="{{ filament.color if filament else '' }}" required></label>
+  <datalist id="colors">{% for c in colors %}<option value="{{ c }}">{% endfor %}</datalist>
+  <div class="colorslots">
+    <span id="preview" class="preview" title="Preview"></span>
+    <div class="slots">
+      {% for i, label in [(1, 'Color'), (2, 'Color 2 (Dual)'), (3, 'Color 3 (Tri)')] %}
+      {% set key = 'color_hex' if i == 1 else 'color_hex' ~ i %}
+      {% set val = filament[key] if filament and filament[key] else '' %}
+      <div class="slot{% if i == 1 %} active{% endif %}" data-slot="{{ i }}">
+        <span class="slot-label">{{ label }}</span>
+        <input name="{{ key }}" class="hexin" value="{{ val }}" placeholder="{{ 'FF8800' if i == 1 else 'optional' }}" maxlength="7">
+        <input type="color" class="pick" value="#{{ val or 'cccccc' }}">
+        {% if i > 1 %}<button type="button" class="link clear" title="Remove this color">✕</button>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  <p class="muted small slot-hint">The color search fills the highlighted slot. Click a slot to pick it.</p>
+  <label class="check"><input type="checkbox" name="transparent" id="trans" {% if filament and filament.transparent %}checked{% endif %}> Transparent / Translucent</label>
+  <label>Notes <textarea name="notes">{{ filament.notes if filament and filament.notes else '' }}</textarea></label>
+  <label class="check"><input type="checkbox" name="archived" {% if filament and filament.archived %}checked{% endif %}> Archived (Used Up / No Longer Stocked)</label>
+  <button>Save</button>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+const COLORS = {{ color_opts|tojson }};
+const $ = id => document.getElementById(id);
+const trans = $('trans'), name = $('cname'), prev = $('preview');
+const slots = [...document.querySelectorAll('.slot')];
+let active = slots[0];
+const TRANS_WORDS = /\b(transparent|clear|translucent|trans)\b/i;
+let transTouched = {{ 'true' if filament else 'false' }};
+const valid = v => /^[0-9a-f]{6}$/i.test((v || '').replace('#', ''));
+
+function swatchSVG(hexes, t, cls = 'swatch') {
+  hexes = hexes.filter(valid).map(h => h.replace('#', ''));
+  if (!hexes.length) hexes = ['CCCCCC'];
+  const op = t ? ' fill-opacity=".6"' : '';
+  let p = t ? '<circle cx="10" cy="10" r="9.5" fill="url(#fdb-chk)"/>' : '';   // pattern lives in base.html
+  if (hexes.length === 1) p += `<circle cx="10" cy="10" r="9.5" fill="#${hexes[0]}"${op}/>`;
+  else {
+    const n = hexes.length, r = 9.5, start = n === 2 ? -45 : -90;
+    hexes.forEach((h, i) => {
+      const a0 = (start + i * 360 / n) * Math.PI / 180, a1 = (start + (i + 1) * 360 / n) * Math.PI / 180;
+      const f = v => v.toFixed(3);
+      p += `<path d="M10 10L${f(10 + r * Math.cos(a0))} ${f(10 + r * Math.sin(a0))}A${r} ${r} 0 0 1 ${f(10 + r * Math.cos(a1))} ${f(10 + r * Math.sin(a1))}Z" fill="#${h}"${op}/>`;
+    });
+  }
+  p += '<circle cx="10" cy="10" r="9.5" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="1"/>';
+  return `<svg class="${cls}" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">${p}</svg>`;
+}
+function slotHexes() { return slots.map(s => s.querySelector('.hexin').value).filter(valid); }
+function updatePreview() { prev.innerHTML = swatchSVG(slotHexes(), trans.checked, 'swatch big'); }
+function setActive(s) { slots.forEach(x => x.classList.toggle('active', x === s)); active = s; }
+function setHex(h, slot = active) {
+  slot.querySelector('.hexin').value = h.toUpperCase();
+  slot.querySelector('.pick').value = '#' + h;
+  updatePreview();
+}
+slots.forEach(s => {
+  const hin = s.querySelector('.hexin'), pk = s.querySelector('.pick'), clr = s.querySelector('.clear');
+  s.addEventListener('click', () => setActive(s));
+  s.addEventListener('focusin', () => setActive(s));
+  pk.addEventListener('input', () => { hin.value = pk.value.slice(1).toUpperCase(); updatePreview(); });
+  hin.addEventListener('input', () => { if (valid(hin.value)) pk.value = '#' + hin.value.replace('#', ''); updatePreview(); });
+  if (clr) clr.addEventListener('click', e => { e.stopPropagation(); hin.value = ''; pk.value = '#cccccc'; updatePreview(); });
+});
+trans.addEventListener('change', () => { transTouched = true; updatePreview(); });
+// Typing a name with "transparent" / "clear" ticks the box (until you change it yourself)
+name.addEventListener('input', () => { if (!transTouched) { trans.checked = TRANS_WORDS.test(name.value); updatePreview(); } });
+
+// Color search: matches every word you type, your own colors first
+const box = $('csearch'), out = $('cresults');
+function colorButton(c) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'cpick';
+  const hs = c.hs || [c.h];
+  b.innerHTML = swatchSVG(hs, c.t) + `<span class="cname">${c.n.replace(/</g,'&lt;')}</span>` +
+                `<small class="muted">${c.mine ? c.mine.replace(/</g,'&lt;') : '#' + c.h}</small>`;
+  b.addEventListener('click', () => {
+    const slot = active;
+    if (hs.length > 1) {          // a dual / tri color from your list fills all its slots
+      slots.forEach((sl, i) => {
+        sl.querySelector('.hexin').value = (hs[i] || '').toUpperCase();
+        sl.querySelector('.pick').value = '#' + (hs[i] || 'cccccc');
+      });
+      if (!name.value.trim()) name.value = c.n;
+      if (!transTouched) trans.checked = c.t;
+      updatePreview(); out.innerHTML = ''; box.value = '';
+      return;
+    }
+    setHex(c.h, slot);
+    if (slot === slots[0]) {
+      if (!name.value.trim()) name.value = c.n;
+      if (!transTouched) trans.checked = c.t;
+    }
+    // after filling a slot, move to the next empty one (handy for dual / tri colors)
+    const i = slots.indexOf(slot);
+    if (i < slots.length - 1 && !valid(slots[i + 1].querySelector('.hexin').value) && slot !== slots[0]) setActive(slots[i + 1]);
+    updatePreview();
+    out.innerHTML = ''; box.value = '';
+  });
+  return b;
+}
+function search() {
+  const norm = t => t.toLowerCase().replace(/gray/g, 'grey');
+  const words = norm(box.value).trim().split(/\s+/).filter(Boolean);
+  out.innerHTML = '';
+  if (!words.length) return;
+  const hay = c => norm(c.n);
+  const hits = w => c => hay(c).includes(w) || c.h.toLowerCase().startsWith(w);
+  // 1) colors containing every word;  2) if none, colors matching the last word
+  //    (usually the hue: "light green" -> greens), then any single word
+  let match = c => words.every(w => hits(w)(c)), close = false;
+  if (!COLORS.some(match)) {
+    close = true;
+    const last = words[words.length - 1];
+    match = COLORS.some(hits(last)) ? hits(last) : (c => words.some(w => hits(w)(c)));
+  }
+  const std = COLORS.filter(c => !c.mine && match(c)).slice(0, 30);
+  const groups = [['Your colors', COLORS.filter(c => c.mine && match(c)).slice(0, 6)],
+                  [close ? 'Closest standard colors' : 'Standard colors', std]];
+  // "light green" -> exact hit, plus the other greens underneath
+  const last = words[words.length - 1];
+  if (!close && words.length > 1 && std.length < 8 && /^[a-z]+$/.test(last)) {
+    const more = COLORS.filter(c => !c.mine && !match(c) && hits(last)(c)).slice(0, 20);
+    if (more.length) groups.push([`More ${last}s`, more]);
+  }
+  if (!groups[0][1].length && !groups[1][1].length) {
+    out.innerHTML = '<div class="muted small">No matches. Use the picker instead.</div>'; return;
+  }
+  groups.forEach(([title, hits]) => {
+    if (!hits.length) return;
+    const h = document.createElement('div'); h.className = 'cgroup'; h.textContent = title; out.appendChild(h);
+    hits.forEach(c => out.appendChild(colorButton(c)));
+  });
+}
+box.addEventListener('input', search);
+box.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const f = out.querySelector('button'); if (f) f.click(); } });
+updatePreview();
+</script>
+{% endblock %}

@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% macro grid(prefix) %}
+  <table class="meas">
+    <thead><tr><th></th>{% for lv in LEVELS %}<th>{{ lv|capitalize }}</th>{% endfor %}<th>Avg</th></tr></thead>
+    <tbody>
+    {% for s in SIDES %}
+    <tr><th>Side {{ s }}</th>
+      {% for lv in LEVELS %}{% set k = prefix ~ 's' ~ s ~ '_' ~ lv %}
+      <td><input name="{{ k }}" class="m" data-pass="{{ prefix or 'p1_' }}" data-side="{{ s }}" inputmode="decimal" value="{{ cal[k] if cal[k] is not none else '' }}"></td>
+      {% endfor %}
+      <td class="num" id="{{ prefix or 'p1_' }}avg{{ s }}">—</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% endmacro %}
+{% block content %}
+<form method="post" action="/calibrations/save" class="card">
+  <div class="muted">{{ f.brand }} {{ f.line_name }}</div>
+  <h1>{{ swatch(f) }}{{ f.color }} — {{ 'Edit' if cal_id else 'New' }} Calibration</h1>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="filament_id" value="{{ f.id }}">
+  {% if cal_id %}<input type="hidden" name="id" value="{{ cal_id }}">{% endif %}
+
+  <div class="three">
+    <label>Date <input type="date" name="calibrated_on" value="{{ cal.calibrated_on or '' }}"></label>
+    <label>Printer Model
+      <select name="printer_model_id">{% for p in printers %}<option value="{{ p.id }}" {% if p.id == cal.printer_model_id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>
+    </label>
+    <label>Nozzle
+      <select name="nozzle_id">{% for n in nozzles %}<option value="{{ n.id }}" {% if n.id == cal.nozzle_id %}selected{% endif %}>{{ n.diameter_mm }} mm {{ n.material }}</option>{% endfor %}</select>
+    </label>
+  </div>
+
+  <h2>Pass 1 — Wall Measurements (mm)</h2>
+  <p class="muted small">Cube test: measure each side at bottom, middle and top. Flow = target line width ÷ average of sides.</p>
+  {{ grid('') }}
+  <div class="three">
+    <label>Target Line Width (mm) <input name="target_line_width" id="target" inputmode="decimal" value="{{ cal.target_line_width or 0.48 }}"></label>
+    <div class="result"><span>Pass 1 Avg</span><b id="p1_all">—</b></div>
+    <div class="result"><span>Pass 1 Flow</span><b id="p1_flow">—</b></div>
+  </div>
+  {# Editing an old calibration that only had a typed-in flow (no measurements): keep that flow #}
+  {% if cal_id and not cal.avg_wall and cal.flow_pass1 %}<input type="hidden" name="flow_ratio_manual" id="manual" value="{{ cal.flow_pass1 }}">{% endif %}
+
+  {% set has_p2 = cal.get('p2_avg_wall') %}
+  <details id="pass2" {% if has_p2 %}open{% endif %}>
+    <summary>Pass 2 (Optional) — Reprint the Cube at the Pass 1 Flow and Measure Again</summary>
+    <label>Cube Printed at Flow <input name="p2_print_flow" id="p2_print" inputmode="decimal" placeholder="Defaults to Pass 1 Flow" value="{{ cal.p2_print_flow if has_p2 and cal.p2_print_flow else '' }}"></label>
+    {{ grid('p2_') }}
+    <div class="two">
+      <div class="result"><span>Pass 2 Avg</span><b id="p2_all">—</b></div>
+      <div class="result"><span>Pass 2 Flow</span><b id="p2_flow">—</b></div>
+    </div>
+  </details>
+
+  <div class="result final"><span>Final Flow Ratio (Saved)</span><b id="final">—</b></div>
+
+  <div class="two">
+    <label>Pressure Advance <input name="pressure_advance" inputmode="decimal" value="{{ cal.pressure_advance if cal.pressure_advance is not none else '' }}"></label>
+    <label>Nozzle Temp (°C) <input name="nozzle_temp" inputmode="decimal" value="{{ cal.nozzle_temp|int if cal.nozzle_temp else '' }}"></label>
+  </div>
+  <label>Notes <textarea name="notes" placeholder="Lot, spool, humidity, anything unusual">{{ cal.notes or '' }}</textarea></label>
+  <button>Save Calibration</button>
+  <a class="btn secondary" href="/filaments/{{ f.id }}">Cancel</a>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+function n(v){ v = parseFloat(String(v).replace(',', '.')); return isNaN(v) || v <= 0 ? null : v; }
+const $ = id => document.getElementById(id);
+const fmt = v => v ? v.toFixed(4) : '—';
+function passAvg(p){
+  const sides = [];
+  for (let s = 1; s <= 4; s++) {
+    const vals = [...document.querySelectorAll(`input.m[data-pass="${p}"][data-side="${s}"]`)].map(i => n(i.value)).filter(v => v);
+    const a = vals.length ? vals.reduce((x, y) => x + y) / vals.length : null;
+    $(p + 'avg' + s).textContent = fmt(a);
+    if (a) sides.push(a);
+  }
+  return sides.length ? sides.reduce((x, y) => x + y) / sides.length : null;
+}
+function calc(){
+  const t = n($('target').value) || 0.48;
+  const a1 = passAvg('p1_');
+  const f1 = a1 ? t / a1 : ($('manual') ? n($('manual').value) : null);
+  $('p1_all').textContent = fmt(a1);
+  $('p1_flow').textContent = fmt(f1);
+  $('p2_print').placeholder = f1 ? 'Pass 1 Flow: ' + f1.toFixed(4) : 'Flow the Cube Was Printed At';
+  const a2 = passAvg('p2_');
+  const pf = n($('p2_print').value) || f1;
+  const f2 = a2 && pf ? pf * t / a2 : null;
+  $('p2_all').textContent = fmt(a2);
+  $('p2_flow').textContent = fmt(f2);
+  $('final').textContent = fmt(f2 || f1);
+}
+document.querySelectorAll('input.m, #target, #p2_print').forEach(i => i.addEventListener('input', calc));
+// Enter jumps to the next measurement box (fast entry with calipers)
+['p1_', 'p2_'].forEach(p => {
+  const boxes = [...document.querySelectorAll(`input.m[data-pass="${p}"]`)];
+  boxes.forEach((b, i) => b.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); (boxes[i + 1] || (p === 'p1_' ? $('target') : document.querySelector('[name=pressure_advance]'))).focus(); }
+  }));
+});
+calc();
+</script>
+{% endblock %}

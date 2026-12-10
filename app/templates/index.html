@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block content %}
+{% if needs_setup %}
+<div class="card setup-note">
+  <b>Getting started:</b> add your printer model and nozzle
+  {% if user.is_admin %}under <a href="/admin">Admin</a>{% else %}(ask an admin){% endif %}
+  before entering calibrations. Then add a product line (brand + material) and its colors.
+</div>
+{% endif %}
+{# Phones: these buttons scroll away; only the search and subtype picker stay pinned #}
+<div class="toolbar phone-actions">
+  {% if not user.view_only %}<a class="btn" href="/lines/new">+ Product Line</a>{% endif %}
+  <a class="btn secondary" href="/?archived={{ 0 if archived else 1 }}">{{ 'Hide' if archived else 'Show' }} Archived</a>
+</div>
+<div class="sticky-tools" id="tools">
+<div class="toolbar">
+  <input id="search" type="search" placeholder="Search brand, material, subtype or color…" autofocus>
+  {% if not user.view_only %}<a class="btn hide-sm" href="/lines/new">+ Product Line</a>{% endif %}
+  <a class="btn secondary hide-sm" href="/?archived={{ 0 if archived else 1 }}">{{ 'Hide' if archived else 'Show' }} Archived</a>
+</div>
+{% if all_tags %}
+<div class="chips" id="tagfilter">
+  <span class="muted small">Subtype<span class="hide-sm"> (pick one or more)</span>:</span>
+  <button type="button" class="chip on" data-tag="">All</button>
+  {% for t in all_tags %}<button type="button" class="chip" data-tag="{{ t|lower }}">{{ t }}</button>{% endfor %}
+  <span class="expand-links small"><button type="button" class="link" id="expand-all">Expand All</button> · <button type="button" class="link" id="collapse-all">Collapse All</button></span>
+</div>
+{% endif %}
+</div>
+
+{% for g in groups %}
+{% set colors = [] %}{% for e in g.lines %}{% for f in e['items'] %}{% set _ = colors.append(f) %}{% endfor %}{% endfor %}
+<section class="line" data-key="{{ g.brand }}|{{ g.material }}" data-search="{{ (g.brand ~ ' ' ~ g.material)|lower }}">
+  <button type="button" class="group-toggle" aria-expanded="false">
+    <span class="chev" aria-hidden="true"></span>
+    <h2 class="group-title">{{ g.brand }} <span>{{ g.material }}</span></h2>
+    <span class="group-meta">
+      <span class="mini-swatches">{% for f in colors[:14] %}{{ swatch(f, 'swatch mini') }}{% endfor %}</span>
+      <span class="muted small nowrap">{{ colors|length }} color{{ 's' if colors|length != 1 }}</span>
+    </span>
+  </button>
+  <div class="group-body">
+  {% for e in g.lines %}
+  {% set ln = e.line %}
+  <div class="subline" data-key="line-{{ ln.id }}" data-tags="{{ (e.tags|join('|'))|lower }}" data-search="{{ (e.tags|join(' '))|lower }}">
+    <div class="line-head sub-toggle" role="button" tabindex="0" aria-expanded="false">
+      <h3>
+        <span class="chev" aria-hidden="true"></span>
+        {% for t in e.tags %}<span class="tag">{{ t }}</span>{{ ' ' }}{% endfor %}
+        <span class="sub-meta">
+          <span class="mini-swatches">{% for f in e['items'][:12] %}{{ swatch(f, 'swatch mini') }}{% endfor %}</span>
+          <span class="muted small nowrap">{{ e['items']|length }} color{{ 's' if e['items']|length != 1 }}</span>
+        </span>
+      </h3>
+      <div class="muted small">
+        {% set bits = [] %}
+        {% if ln.default_nozzle_temp %}{% set _ = bits.append(ln.default_nozzle_temp|int ~ '°C') %}{% endif %}
+        {% if ln.default_pressure_advance %}{% set _ = bits.append('PA ' ~ ln.default_pressure_advance) %}{% endif %}
+        {% if not user.view_only %}
+          {% set _ = bits.append('<a href="/lines/' ~ ln.id ~ '/edit">Edit</a>') %}
+          {% set _ = bits.append('<a href="/filaments/new?line=' ~ ln.id ~ '">+ Color</a>') %}
+        {% endif %}
+        {{ bits|join(' · ')|safe }}
+      </div>
+    </div>
+    <div class="sub-body">
+    {% if e['items'] %}
+    <table class="grid fixed">
+      <thead><tr><th class="c-color">Color</th><th class="c-flow">Flow</th><th class="c-pa">PA</th><th class="c-temp">Temp</th><th class="c-date hide-sm">Last Calibrated</th></tr></thead>
+      <tbody>
+      {% for f in e['items'] %}
+      <tr class="row{% if f.archived %} archived{% endif %}" data-search="{{ f.color|lower }}" onclick="location='/filaments/{{ f.id }}'">
+        <td class="color">{{ swatch(f) }}<a href="/filaments/{{ f.id }}">{{ f.color }}</a></td>
+        <td class="num">{{ '%.4f'|format(f.flow_ratio) if f.flow_ratio else '—' }}</td>
+        <td class="num">{{ f.pressure_advance if f.pressure_advance is not none else (f.default_pressure_advance or '—') }}</td>
+        <td class="num">{{ (f.nozzle_temp or f.default_nozzle_temp)|int if (f.nozzle_temp or f.default_nozzle_temp) else '—' }}</td>
+        <td class="nowrap hide-sm">{{ f.calibrated_on|mdy or ('unknown' if f.runs else 'never') }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="muted small">No colors yet.</p>{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+  </div>
+</section>
+{% else %}
+<p>No product lines yet. <a href="/lines/new">Add one</a> to get started.</p>
+{% endfor %}
+{% endblock %}
+{% block scripts %}
+<script>
+const hdr = document.querySelector('header');
+const setHdr = () => document.documentElement.style.setProperty('--hdr-h', hdr.offsetHeight + 'px');
+setHdr(); window.addEventListener('resize', setHdr);
+// when filtering, jump back to the top so the results start right under the search bar
+const toTop = () => { if (window.scrollY > 0) window.scrollTo({ top: 0 }); };
+const q = document.getElementById('search');
+const picked = new Set();   // selected subtypes: a line must have ALL of them
+// ---- collapsible brand/material groups: closed by default, remembered for this browser tab
+const OPEN_KEY = 'fdb-open-groups';
+let opened = new Set();
+try { opened = new Set(JSON.parse(sessionStorage.getItem(OPEN_KEY) || '[]')); } catch (e) {}
+const saveOpen = () => { try { sessionStorage.setItem(OPEN_KEY, JSON.stringify([...opened])); } catch (e) {} };
+const sections = [...document.querySelectorAll('section.line')];
+const sublines = [...document.querySelectorAll('.subline')];
+const toggleOf = el => el.querySelector(el.matches('section') ? '.group-toggle' : '.sub-toggle');
+function setOpen(el, open) {
+  el.classList.toggle('open', open);
+  toggleOf(el).setAttribute('aria-expanded', open || el.classList.contains('forced'));
+  open ? opened.add(el.dataset.key) : opened.delete(el.dataset.key);
+}
+function wire(el) {
+  setOpen(el, opened.has(el.dataset.key));
+  const t = toggleOf(el);
+  const flip = () => {
+    if (el.classList.contains('forced')) return;      // while searching, matches stay open
+    setOpen(el, !el.classList.contains('open')); saveOpen();
+  };
+  t.addEventListener('click', e => { if (!e.target.closest('a')) flip(); });   // Edit / + Color links still work
+  t.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('a')) { e.preventDefault(); flip(); } });
+}
+sections.forEach(wire); sublines.forEach(wire);
+const all = () => [...sections, ...sublines];
+document.getElementById('expand-all')?.addEventListener('click', () => { all().forEach(s => setOpen(s, true)); saveOpen(); });
+document.getElementById('collapse-all')?.addEventListener('click', () => { all().forEach(s => setOpen(s, false)); saveOpen(); });
+
+function apply() {
+  const t = q.value.toLowerCase().trim();
+  const filtering = !!t || picked.size > 0;
+  document.querySelectorAll('section.line').forEach(sec => {
+    let anySub = false;
+    sec.querySelectorAll('.subline').forEach(sub => {
+      const tags = sub.dataset.tags.split('|');
+      const tagOk = [...picked].every(p => tags.includes(p));
+      const head = sec.dataset.search + ' ' + sub.dataset.search;
+      let anyRow = false;
+      sub.querySelectorAll('tr.row').forEach(r => {
+        const hit = !t || (head + ' ' + r.dataset.search).includes(t) ||
+                    t.split(/\s+/).every(w => (head + ' ' + r.dataset.search).includes(w));
+        r.style.display = hit ? '' : 'none'; anyRow = anyRow || hit;
+      });
+      const headHit = !t || t.split(/\s+/).every(w => head.includes(w));
+      const show = tagOk && (anyRow || headHit);
+      sub.style.display = show ? '' : 'none'; anySub = anySub || show;
+      sub.classList.toggle('forced', filtering && show);
+      toggleOf(sub).setAttribute('aria-expanded', sub.classList.contains('open') || (filtering && show));
+    });
+    sec.style.display = anySub ? '' : 'none';
+    sec.classList.toggle('forced', filtering && anySub);   // show matches even if collapsed
+    sec.querySelector('.group-toggle').setAttribute('aria-expanded', sec.classList.contains('open') || (filtering && anySub));
+  });
+}
+q.addEventListener('input', () => { apply(); toTop(); });
+const chips = document.querySelectorAll('#tagfilter .chip');
+chips.forEach(b => b.addEventListener('click', () => {
+  if (!b.dataset.tag) picked.clear();                       // "All" clears the selection
+  else if (picked.has(b.dataset.tag)) picked.delete(b.dataset.tag);
+  else picked.add(b.dataset.tag);
+  chips.forEach(x => x.classList.toggle('on', x.dataset.tag ? picked.has(x.dataset.tag) : picked.size === 0));
+  apply(); toTop();
+}));
+</script>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Account</h1>
+
+<section class="card">
+  <h2>Change Password</h2>
+  <form method="post" action="/account" class="form-narrow">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Current Password <input name="current" type="password" autocomplete="current-password" required></label>
+    <label>New Password <input name="new" type="password" minlength="8" autocomplete="new-password" required></label>
+    <label>Confirm New Password <input name="confirm" type="password" minlength="8" autocomplete="new-password" required></label>
+    <button>Save Password</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}FilamentDB{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css?v={{ STATIC_V }}">
+<link rel="icon" href="/static/favicon.svg?v={{ STATIC_V }}" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico?v={{ STATIC_V }}" sizes="any">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png?v={{ STATIC_V }}">
+<link rel="manifest" href="/static/site.webmanifest">
+<meta name="theme-color" content="#1d4ed8">
+<meta name="csrf" content="{{ csrf }}">
+</head>
+<body>
+<!-- Shared checkerboard for transparent swatches. Not display:none: hidden patterns don't render. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <pattern id="fdb-chk" width="5" height="5" patternUnits="userSpaceOnUse">
+    <rect width="5" height="5" fill="#f4f6f8"/><path d="M0 0h2.5v2.5H0zM2.5 2.5H5V5H2.5z" fill="#9aa3ae"/>
+  </pattern></defs></svg>
+<header>
+  <a class="brand" href="/">FilamentDB</a>
+  {% if user %}
+  <nav>
+    <a href="/">Filaments</a>
+    {% if user.is_admin %}<a href="/admin">Admin</a>{% endif %}
+    <a href="/account">{{ user.username }}{% if user.view_only %} <span class="muted small">(view only)</span>{% endif %}</a>
+    <form method="post" action="/logout" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="link">Log Out</button>
+    </form>
+  </nav>
+  {% endif %}
+</header>
+<main>
+  {% if flash %}<div class="flash" id="flash" role="status" title="Click to dismiss">{{ flash }}</div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+<script>
+// Turn on the browser's spell checker for text fields (Firefox only checks multi-line boxes by default)
+document.querySelectorAll('input:not([type]), input[type=text], input[type=search], textarea').forEach(el => {
+  el.spellcheck = !el.inputMode && !['username', 'password', 'color_hex'].includes(el.name);
+});
+</script>
+<script>
+// Info bar: fades out after a few seconds (longer messages stay a bit longer),
+// pauses while the mouse is over it, click to dismiss right away.
+(function () {
+  const f = document.getElementById('flash');
+  if (!f) return;
+  const hide = () => { f.classList.add('gone'); setTimeout(() => f.remove(), 600); };
+  const wait = Math.min(9000, 4000 + f.textContent.length * 40);
+  let t = setTimeout(hide, wait);
+  f.addEventListener('mouseenter', () => clearTimeout(t));
+  f.addEventListener('mouseleave', () => { t = setTimeout(hide, 2000); });
+  f.addEventListener('click', hide);
+})();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

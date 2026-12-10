@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- filament spool, front view -->
+  <circle cx="32" cy="32" r="30" fill="#8b95a1"/>
+  <circle cx="32" cy="32" r="26" fill="#1d4ed8"/>
+  <g fill="none" stroke="#5b8def" stroke-width="1.6" opacity=".9">
+    <circle cx="32" cy="32" r="22.5"/>
+    <circle cx="32" cy="32" r="19"/>
+    <circle cx="32" cy="32" r="15.5"/>
+  </g>
+  <circle cx="32" cy="32" r="12" fill="#d7dbe0"/>
+  <g fill="#2b2f36">
+    <circle cx="32" cy="23.5" r="2.4"/>
+    <circle cx="39.4" cy="36.3" r="2.4"/>
+    <circle cx="24.6" cy="36.3" r="2.4"/>
+  </g>
+  <circle cx="32" cy="32" r="5" fill="#2b2f36"/>
+  <path d="M55 20 C60 26 62 36 58 44" fill="none" stroke="#5b8def" stroke-width="2.6" stroke-linecap="round"/>
+</svg>

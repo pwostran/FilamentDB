@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Admin</h1>
+<section class="card">
+  <h2>Users</h2>
+  <p class="muted small">Admin: everything. Editor: add and edit filaments and calibrations. View Only: can look but not change anything.</p>
+  <div class="scroll"><table class="grid">
+    <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody>
+    {% for u in users %}
+    {% set role = 'admin' if u.is_admin else ('viewer' if u.view_only else 'editor') %}
+    <tr>
+      <td>{{ u.username }}</td>
+      <td>
+        {% if u.id == user.id %}Admin <span class="muted small">(you)</span>
+        {% else %}
+        <form method="post" action="/admin/users" class="inline role-form">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ u.id }}">
+          <input type="hidden" name="action" value="role">
+          <select name="role" onchange="this.form.submit()">
+            <option value="admin" {% if role == 'admin' %}selected{% endif %}>Admin</option>
+            <option value="editor" {% if role == 'editor' %}selected{% endif %}>Editor</option>
+            <option value="viewer" {% if role == 'viewer' %}selected{% endif %}>View Only</option>
+          </select>
+        </form>
+        {% endif %}
+      </td>
+      <td>{{ 'Active' if u.active else 'Disabled' }}</td>
+      <td>
+        {% if u.id != user.id %}
+        <form method="post" action="/admin/users" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ u.id }}">
+          <button class="link" name="action" value="toggle_active">{{ 'Disable' if u.active else 'Enable' }}</button>
+          <button class="link danger" name="action" value="delete" onclick="return confirm('Delete user {{ u.username }}? Their calibrations are kept.')">Delete</button>
+        </form>
+        {% endif %}
+        <button type="button" class="link reset-pw" data-id="{{ u.id }}" data-name="{{ u.username }}">Reset Password</button>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <form method="post" action="/admin/users" class="row-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input name="username" placeholder="username" required>
+    <input name="password" type="password" placeholder="password (8+)" minlength="8" required>
+    <select name="role" class="role-select">
+      <option value="editor">Editor</option>
+      <option value="viewer">View Only</option>
+      <option value="admin">Admin</option>
+    </select>
+    <button name="action" value="add">Add User</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Subtypes</h2>
+  <p class="muted small">Order controls how tags are listed and how line names are built (e.g. "PLA Plus Matte"). Renaming updates every line that uses it.</p>
+  <div class="scroll"><table class="grid">
+    <thead><tr><th>Name</th><th>Order</th><th>Lines</th><th></th></tr></thead>
+    <tbody>
+    {% for s in subtypes %}
+    <tr>
+      <td><input form="st{{ s.id }}" name="name" value="{{ s.name }}" class="small-input"></td>
+      <td><input form="st{{ s.id }}" name="sort_order" value="{{ s.sort_order }}" inputmode="numeric" class="tiny-input"></td>
+      <td class="num">{{ s.used }}</td>
+      <td><form id="st{{ s.id }}" method="post" action="/admin/subtypes" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ s.id }}">
+        <button class="link" name="action" value="rename">Save</button>
+        {% if not s.used %}<button class="link danger" name="action" value="delete" onclick="return confirm('Delete subtype {{ s.name }}?')">Delete</button>{% endif %}</form></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <form method="post" action="/admin/subtypes" class="row-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input name="name" placeholder="e.g. Glow" required><input name="sort_order" placeholder="order" inputmode="numeric" class="tiny-input">
+    <button name="action" value="add">Add</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Printer Models</h2>
+  <p class="muted small">Renaming keeps all calibrations attached. Delete only works when nothing uses it.</p>
+  <div class="scroll"><table class="grid">
+    <thead><tr><th>Name</th><th>Notes</th><th>Calibrations</th><th></th></tr></thead>
+    <tbody>
+    {% for p in printers %}
+    <tr>
+      <td><input form="pm{{ p.id }}" name="name" value="{{ p.name }}" required></td>
+      <td><input form="pm{{ p.id }}" name="notes" value="{{ p.notes or '' }}"></td>
+      <td class="num">{{ used_p.get(p.id, 0) }}</td>
+      <td class="nowrap"><form id="pm{{ p.id }}" method="post" action="/admin/printers" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ p.id }}">
+        <button class="link" name="action" value="save">Save</button>
+        {% if not used_p.get(p.id) %}<button class="link danger" name="action" value="delete" formnovalidate onclick="return confirm('Delete {{ p.name }}?')">Delete</button>{% endif %}
+      </form></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <form method="post" action="/admin/printers" class="row-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input name="name" placeholder="e.g. Bambu Lab P1S" required><input name="notes" placeholder="notes">
+    <button name="action" value="add">Add</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Nozzles</h2>
+  <p class="muted small">Renaming keeps all calibrations attached. Delete only works when nothing uses it.</p>
+  <div class="scroll"><table class="grid">
+    <thead><tr><th>Size (mm)</th><th>Material</th><th>Notes</th><th>Calibrations</th><th></th></tr></thead>
+    <tbody>
+    {% for n in nozzles %}
+    <tr>
+      <td><input form="nz{{ n.id }}" name="diameter_mm" value="{{ n.diameter_mm }}" inputmode="decimal" class="tiny-input" required></td>
+      <td><input form="nz{{ n.id }}" name="material" value="{{ n.material }}" required></td>
+      <td><input form="nz{{ n.id }}" name="notes" value="{{ n.notes or '' }}"></td>
+      <td class="num">{{ used_n.get(n.id, 0) }}</td>
+      <td class="nowrap"><form id="nz{{ n.id }}" method="post" action="/admin/nozzles" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ n.id }}">
+        <button class="link" name="action" value="save">Save</button>
+        {% if not used_n.get(n.id) %}<button class="link danger" name="action" value="delete" formnovalidate onclick="return confirm('Delete this nozzle?')">Delete</button>{% endif %}
+      </form></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <form method="post" action="/admin/nozzles" class="row-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input name="diameter_mm" placeholder="0.4" inputmode="decimal" required class="small-input">
+    <input name="material" placeholder="e.g. Hardened steel" required><input name="notes" placeholder="notes">
+    <button name="action" value="add">Add</button>
+  </form>
+</section>
+<section class="card">
+  <h2>Backup &amp; Restore</h2>
+  <p class="muted small">Download a copy of everything (users, filaments and calibration history) to keep somewhere safe.
+     Restoring replaces <b>all</b> current data with the backup; a copy of the current data is kept on the server first
+     (the last 5 in <code>/var/lib/filamentdb</code>).</p>
+  <p><a class="btn" href="/admin/backup">Download Backup</a></p>
+  <form method="post" action="/admin/restore" enctype="multipart/form-data" class="row-form"
+        onsubmit="return confirm('Replace ALL current data with this backup? You will be signed out.')">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="file" name="file" accept=".gz,.sqlite3,.db,application/gzip" required>
+    <button class="danger-btn">Restore Backup</button>
+  </form>
+</section>
+<dialog id="pw-dialog" class="dialog">
+  <form method="post" action="/admin/users">
+    <h2>Reset Password</h2>
+    <p class="muted">New password for <b id="pw-name"></b></p>
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="id" id="pw-id">
+    <input type="hidden" name="action" value="reset">
+    <label>New Password <input name="password" id="pw-new" type="password" minlength="8" autocomplete="new-password" required></label>
+    <label>Confirm New Password <input name="confirm" id="pw-confirm" type="password" minlength="8" autocomplete="new-password" required></label>
+    <p class="small danger" id="pw-err"></p>
+    <div class="dialog-buttons">
+      <button>Save Password</button>
+      <button type="button" class="btn secondary" id="pw-cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script>
+const dlg = document.getElementById('pw-dialog');
+const pw = document.getElementById('pw-new'), pw2 = document.getElementById('pw-confirm'), err = document.getElementById('pw-err');
+document.querySelectorAll('.reset-pw').forEach(b => b.addEventListener('click', () => {
+  document.getElementById('pw-id').value = b.dataset.id;
+  document.getElementById('pw-name').textContent = b.dataset.name;
+  pw.value = pw2.value = ''; err.textContent = '';
+  dlg.showModal(); pw.focus();
+}));
+document.getElementById('pw-cancel').addEventListener('click', () => dlg.close());
+dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });   // click outside closes
+dlg.querySelector('form').addEventListener('submit', e => {
+  if (pw.value !== pw2.value) { e.preventDefault(); err.textContent = "Passwords don't match"; pw2.focus(); }
+});
+</script>
+{% endblock %}

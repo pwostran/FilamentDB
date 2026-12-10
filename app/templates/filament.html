@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}{{ f.brand }} {{ f.line_name }} {{ f.color }} · FilamentDB{% endblock %}
+{% block content %}
+<div class="fil-head">
+  {{ swatch(f, 'swatch big') }}
+  <div>
+    <div class="muted">{{ f.brand }} {{ f.line_name }}</div>
+    <h1>{{ f.color }}{% if f.archived %} <small class="muted">(archived)</small>{% endif %}</h1>
+  </div>
+  <div class="actions">
+    {% if not user.view_only %}
+    <a class="btn" href="/filaments/{{ f.id }}/calibrate">+ New Calibration</a>
+    <a class="btn secondary" href="/filaments/{{ f.id }}/edit">Edit</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="stats">
+  <div><span>Current Flow</span><b>{{ '%.4f'|format(f.flow_ratio) if f.flow_ratio else '—' }}</b>{% if latest_nozzle %}<small class="muted">{{ latest_nozzle }}</small>{% endif %}</div>
+  <div><span>Pressure Advance</span><b>{{ f.pressure_advance if f.pressure_advance is not none else (f.default_pressure_advance or '—') }}</b></div>
+  <div><span>Nozzle Temp</span><b>{{ (f.nozzle_temp or f.default_nozzle_temp)|int if (f.nozzle_temp or f.default_nozzle_temp) else '—' }}{% if f.nozzle_temp or f.default_nozzle_temp %}°C{% endif %}</b></div>
+  <div><span>Last Calibrated</span><b>{{ f.calibrated_on|mdy or '—' }}</b></div>
+</div>
+{% if f.notes %}<p class="notes">{{ f.notes }}</p>{% endif %}
+
+{% macro history(rows, grouped) %}
+<div class="scroll">
+<table class="grid fixed hist{{ ' noprinter' if grouped }}">
+  <thead><tr><th class="h-date">Date</th>{% if not grouped %}<th class="h-printer">Printer / Nozzle</th>{% endif %}<th class="h-avg hide-sm">Avg Wall</th><th class="h-flow">Flow</th><th class="h-pa">PA</th><th class="h-temp hide-sm">Temp</th><th class="h-by hide-sm">By</th><th class="h-notes hide-sm">Notes</th><th class="h-acts"></th></tr></thead>
+  <tbody>
+  {% for c in rows %}
+  <tr>
+    <td><span class="nowrap">{{ c.calibrated_on|mdy or 'unknown' }}</span>
+      {% if c.notes %}<div class="show-sm small muted">{{ c.notes }}</div>{% endif %}</td>
+    {% if not grouped %}<td>{{ c.printer }}<br><span class="muted small">{{ c.diameter_mm }} {{ c.nozzle_material }}</span></td>{% endif %}
+    <td class="num hide-sm">{{ '%.4f'|format(c.avg_wall) if c.avg_wall else '—' }}</td>
+    <td class="num"><b>{{ '%.4f'|format(c.flow_ratio) if c.flow_ratio else '—' }}</b>
+      {% if c.p2_avg_wall %}<br><span class="muted small nowrap">P1 {{ '%.4f'|format(c.flow_pass1) if c.flow_pass1 else '—' }} → P2</span>{% endif %}</td>
+    <td class="num">{{ c.pressure_advance if c.pressure_advance is not none else '—' }}</td>
+    <td class="num hide-sm">{{ c.nozzle_temp|int if c.nozzle_temp else '—' }}</td>
+    <td class="hide-sm">{{ c.username or '—' }}</td>
+    <td class="small hide-sm">{{ c.notes or '' }}</td>
+    <td class="nowrap acts">
+      {% if not user.view_only %}<a href="/calibrations/{{ c.id }}/edit">Edit</a>{% endif %}
+      {% if user.is_admin %}
+      <form method="post" action="/calibrations/{{ c.id }}/delete" class="inline" onsubmit="return confirm('Delete this calibration?')">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><button class="link danger">Delete</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endmacro %}
+
+{% macro nozzle_section(n) %}
+{% set last = n.cals[0] %}
+<section class="nozzle-group">
+  <div class="line-head">
+    <h3><span class="tag">{{ n.label }}</span></h3>
+    <div class="muted small">
+      Current Flow <b>{{ '%.4f'|format(last.flow_ratio) if last.flow_ratio else '—' }}</b>
+      {% if last.pressure_advance is not none %} · PA <b>{{ last.pressure_advance }}</b>{% endif %}
+      · {{ n.cals|length }} run{{ 's' if n.cals|length != 1 }}
+    </div>
+  </div>
+  {{ history(n.cals, true) }}
+</section>
+{% endmacro %}
+
+<h2>History</h2>
+{% if not cals %}
+<p class="muted">No calibrations yet.</p>
+{% elif mode == 'flat' %}
+{{ history(cals, false) }}
+{% elif mode == 'nozzle' %}
+{% for n in printers[0].nozzles %}{{ nozzle_section(n) }}{% endfor %}
+{% else %}
+{% for p in printers %}
+<section class="printer-group">
+  <h3 class="printer-title">{{ p.name }}</h3>
+  {% for n in p.nozzles %}{{ nozzle_section(n) }}{% endfor %}
+</section>
+{% endfor %}
+{% endif %}
+{% endblock %}

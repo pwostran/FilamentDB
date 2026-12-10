@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<form method="post" action="/lines/save" class="card narrow">
+  <h1>{{ 'Edit' if line else 'New' }} Product Line</h1>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if line %}<input type="hidden" name="id" value="{{ line.id }}">{% endif %}
+  <div class="two">
+    <label>Brand <input name="brand" list="brands" value="{{ line.brand if line else '' }}" placeholder="Sunlu" required></label>
+    <label>Material <input name="material" list="materials" value="{{ line.material if line and line.material else '' }}" placeholder="PLA" required></label>
+  </div>
+  <datalist id="brands">{% for b in brands %}<option value="{{ b }}">{% endfor %}</datalist>
+  <datalist id="materials">{% for m in materials %}<option value="{{ m }}">{% endfor %}</datalist>
+
+  <label>Subtypes <span class="small">(nothing ticked = Basic)</span></label>
+  <div class="checks">
+    {% for s in subtypes %}
+    <label class="check"><input type="checkbox" name="subtypes" value="{{ s.name }}" {% if s.name in line_tags %}checked{% endif %}> {{ s.name }}</label>
+    {% endfor %}
+  </div>
+  <label>New Subtypes <input name="new_subtypes" placeholder="comma separated, e.g. Glow, Marble"></label>
+
+  <div class="two">
+    <label>Default Nozzle Temp (°C) <input name="default_nozzle_temp" inputmode="decimal" value="{{ line.default_nozzle_temp if line and line.default_nozzle_temp is not none else '' }}"></label>
+    <label>Default Pressure Advance <input name="default_pressure_advance" inputmode="decimal" value="{{ line.default_pressure_advance if line and line.default_pressure_advance is not none else '' }}"></label>
+  </div>
+  <label>Notes <textarea name="notes">{{ line.notes if line and line.notes else '' }}</textarea></label>
+  <button>Save</button>
+</form>
+{% endblock %}
