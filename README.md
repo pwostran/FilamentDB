@@ -26,16 +26,16 @@ Any machine or VM running **Ubuntu Server 24.04 LTS or newer** works. A small VM
 On the server, download and run the installer:
 
 ```bash
-curl -L https://github.com/pwostran/filamentdb/archive/refs/heads/main.tar.gz | tar xz
-cd filamentdb-main
+curl -L https://github.com/pwostran/FilamentDB/archive/refs/heads/main.tar.gz | tar xz
+cd FilamentDB-main
 sudo ./install.sh
 ```
 
 Or with git:
 
 ```bash
-git clone https://github.com/pwostran/filamentdb.git
-cd filamentdb
+git clone https://github.com/pwostran/FilamentDB.git
+cd FilamentDB
 sudo ./install.sh
 ```
 
