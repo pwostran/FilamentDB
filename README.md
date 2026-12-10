@@ -2,13 +2,13 @@
 
 Keeps a history of your 3D printer filament calibrations (flow ratio, pressure advance and temperature) in a small web app with user logins. Every calibration run is saved as a new entry, so older results are never overwritten. It runs on Ubuntu Server without Docker and is meant for use on your home or office network.
 
-- **Brand → material → subtypes → color → calibrations.** A product line is a brand + material plus subtype tags, e.g. Sunlu / PLA with the subtypes Plus + Matte. Each line has its own default temperature and pressure advance (PA). The home page groups lines by brand and material, and the subtype buttons filter the list. You can add and rename subtypes under Admin.
+- **Brand → material → subtypes → color → calibrations.** A product line is a brand + material plus subtype tags, e.g. Sunlu / PLA with the subtypes Plus + Matte. Each line has its own default temperature and pressure advance (PA). The home page groups lines by brand and material, and the subtype buttons filter the list. You can add and rename subtypes under Settings.
 - **Calibration** = date + printer model + nozzle + 12 wall measurements from a calibration cube (4 sides × bottom/middle/top). Flow = target line width (default 0.48) ÷ the average of the four side averages. It's shown live as you type, and Enter moves to the next box. PA, temperature and notes are optional.
 - **Optional pass 2:** reprint the cube at the pass-1 flow and measure it again. The final flow is the pass-1 flow × (0.48 ÷ the pass-2 average). If you printed at a different flow, enter that value instead.
 - **History** for each color: every calibration run in a table, grouped by printer and nozzle.
 - **Colors:** a searchable list of about 150 color names, plus the colors you've already used. Transparent and dual/tri-color filaments are supported.
 - **Users:** Admin (everything), Editor (add and edit), View Only.
-- **Backup & Restore** under Admin: download a backup file, or upload one to restore it.
+- **Backup & Restore** under Settings (admins only): download a backup file, or upload one to restore it.
 
 ## Screenshots
 
@@ -29,10 +29,10 @@ Keeps a history of your 3D printer filament calibrations (flow ratio, pressure a
 <tr><td><img src="docs/screenshots/home-dark.png" alt="Dark mode"></td><td><img src="docs/screenshots/phone.png" alt="Phone view"></td></tr>
 </table>
 
-**Admin:** users and roles, plus backup and restore.
+**Settings** (admins only): users and roles, plus backup and restore.
 
-![Users](docs/screenshots/admin-users.png)
-![Backup and restore](docs/screenshots/admin-backup.png)
+![Users](docs/screenshots/settings-users.png)
+![Backup and restore](docs/screenshots/settings-backup.png)
 
 ## 1. Server
 
@@ -80,14 +80,14 @@ When it finishes, it prints the address to open. If you entered a hostname, add 
 
 ### First steps in the app
 
-1. **Admin → Printer Models:** add your printer, e.g. `Bambu Lab P1S`.
-2. **Admin → Nozzles:** add your nozzle, e.g. `0.4` / `Hardened steel`.
+1. **Settings → Printer Models:** add your printer, e.g. `Bambu Lab P1S`.
+2. **Settings → Nozzles:** add your nozzle, e.g. `0.4` / `Hardened steel`.
 3. **+ Product Line:** add a brand and material, then add its colors.
 4. Open a color and click **+ New Calibration**.
 
 ## 3. Backups
 
-Go to **Admin → Backup & Restore**:
+Go to **Settings → Backup & Restore** (admins only):
 
 - **Download Backup** saves a file named `filamentdb-YYYYMMDD-HHMMSS.sqlite3.gz` to your computer. It contains everything: users, filaments and calibration history. Make one regularly and keep it somewhere other than the server.
 - **Restore Backup** uploads a backup file and replaces **all** current data with it. Before restoring, the app saves a copy of the current data on the server (the last 5 are kept in `/var/lib/filamentdb`). After a restore you're signed out; sign in with an account that exists in the backup.
@@ -108,7 +108,7 @@ sudo filamentdb create-user NAME [--admin]  # add a user, or reset a password
 
 **Forgot the admin password?** On the server, run `sudo filamentdb create-user YOURNAME --admin`. It sets a new password for that user.
 
-**Updating:** download a backup from the Admin page first. Then get the new version (download it again as above, or `git pull` in your clone) and run `sudo bash install.sh` again, pressing Enter at each prompt to keep your answers. Your data, users and settings are kept, and any database changes are applied automatically.
+**Updating:** download a backup from the Settings page first. Then get the new version (download it again as above, or `git pull` in your clone) and run `sudo bash install.sh` again, pressing Enter at each prompt to keep your answers. Your data, users and settings are kept, and any database changes are applied automatically.
 
 ## Notes
 

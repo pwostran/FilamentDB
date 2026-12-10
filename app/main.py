@@ -356,7 +356,7 @@ async def line_save(request: Request):
     return redirect("/", request, f"Saved {brand} {name}")
 
 
-@app.post("/admin/subtypes")
+@app.post("/settings/subtypes")
 async def admin_subtypes(request: Request):
     current_user(request, admin=True)
     f = await form_data(request)
@@ -367,7 +367,7 @@ async def admin_subtypes(request: Request):
                 c.execute("UPDATE subtypes SET name=?, sort_order=? WHERE id=?",
                           (txt(f.get("name")), int(num(f.get("sort_order")) or 100), sid))
             except sqlite3.IntegrityError:
-                return redirect("/admin", request, "A subtype with that name already exists")
+                return redirect("/settings", request, "A subtype with that name already exists")
             for (lid,) in c.execute("SELECT line_id FROM line_subtypes WHERE subtype_id=?",
                                     (sid,)).fetchall():
                 ln = c.execute("SELECT material FROM product_lines WHERE id=?", (lid,)).fetchone()
@@ -377,15 +377,15 @@ async def admin_subtypes(request: Request):
             used = c.execute("SELECT COUNT(*) FROM line_subtypes WHERE subtype_id=?",
                              (sid,)).fetchone()[0]
             if used:
-                return redirect("/admin", request,
+                return redirect("/settings", request,
                                 f"Can't delete: {used} product line(s) use this subtype. "
                                 "Remove it from those lines first.")
             c.execute("DELETE FROM subtypes WHERE id=?", (sid,))
-            return redirect("/admin", request, "Subtype deleted")
+            return redirect("/settings", request, "Subtype deleted")
         elif f.get("action") == "add" and txt(f.get("name")):
             c.execute("INSERT OR IGNORE INTO subtypes (name, sort_order) VALUES (?,?)",
                       (txt(f.get("name")), int(num(f.get("sort_order")) or 100)))
-    return redirect("/admin", request, "Subtypes saved")
+    return redirect("/settings", request, "Subtypes saved")
 
 
 # ---------------------------------------------------------------- filaments
@@ -509,8 +509,8 @@ def cal_new(request: Request, fid: int):
             raise HTTPException(404)
         if not (c.execute("SELECT 1 FROM printer_models").fetchone()
                 and c.execute("SELECT 1 FROM nozzles").fetchone()):
-            return redirect("/admin" if u["is_admin"] else f"/filaments/{fid}", request,
-                            "Add a printer model and a nozzle under Admin before calibrating")
+            return redirect("/settings" if u["is_admin"] else f"/filaments/{fid}", request,
+                            "Add a printer model and a nozzle under Settings before calibrating")
         return render(request, "cal_form.html", u, f=fil, cal=_cal_defaults(c, fid),
                       cal_id=None, **lookups(c))
 
@@ -593,8 +593,13 @@ async def cal_delete(request: Request, cid: int):
 
 
 # ---------------------------------------------------------------- admin
-@app.get("/admin", response_class=HTMLResponse)
-def admin(request: Request):
+@app.get("/admin", include_in_schema=False)
+def admin_old():
+    return RedirectResponse("/settings", status_code=301)   # old address
+
+
+@app.get("/settings", response_class=HTMLResponse)
+def settings(request: Request):
     u = current_user(request, admin=True)
     with get_db() as c:
         users = c.execute("SELECT * FROM users ORDER BY username").fetchall()
@@ -605,7 +610,7 @@ def admin(request: Request):
                                 "GROUP BY printer_model_id").fetchall())
         used_n = dict(c.execute("SELECT nozzle_id, COUNT(*) FROM calibrations "
                                 "GROUP BY nozzle_id").fetchall())
-        return render(request, "admin.html", u, users=users, subtypes=subtypes,
+        return render(request, "settings.html", u, users=users, subtypes=subtypes,
                       used_p=used_p, used_n=used_n, **lookups(c))
 
 
@@ -613,7 +618,7 @@ def admin(request: Request):
 ROLES = {"admin": (1, 0), "editor": (0, 0), "viewer": (0, 1)}
 
 
-@app.post("/admin/users")
+@app.post("/settings/users")
 async def admin_users(request: Request):
     me = current_user(request, admin=True)
     f = await form_data(request)
@@ -622,17 +627,17 @@ async def admin_users(request: Request):
         if action == "add":
             name, pw = txt(f.get("username")), f.get("password", "")
             if not name or len(pw) < 8:
-                return redirect("/admin", request, "Username required, password 8+ characters")
+                return redirect("/settings", request, "Username required, password 8+ characters")
             is_admin, view_only = ROLES.get(f.get("role"), ROLES["editor"])
             try:
                 c.execute("INSERT INTO users (username, password_hash, is_admin, view_only) "
                           "VALUES (?,?,?,?)", (name, db.hash_password(pw), is_admin, view_only))
             except Exception:
-                return redirect("/admin", request, "That username already exists")
-            return redirect("/admin", request, f"User {name} added")
+                return redirect("/settings", request, "That username already exists")
+            return redirect("/settings", request, f"User {name} added")
         uid = int(f["id"])
         if uid == me["id"] and action in ("role", "toggle_active", "delete"):
-            return redirect("/admin", request, "You can't disable, delete or change the role of your own account")
+            return redirect("/settings", request, "You can't disable, delete or change the role of your own account")
         if action == "role" and f.get("role") in ROLES:
             c.execute("UPDATE users SET is_admin=?, view_only=? WHERE id=?",
                       (*ROLES[f["role"]], uid))
@@ -642,24 +647,24 @@ async def admin_users(request: Request):
             admins = c.execute("SELECT COUNT(*) FROM users WHERE is_admin=1 AND active=1 AND id<>?",
                                (uid,)).fetchone()[0]
             if uid == me["id"]:
-                return redirect("/admin", request, "You can't delete yourself")
+                return redirect("/settings", request, "You can't delete yourself")
             if admins == 0:
-                return redirect("/admin", request, "Can't delete the last admin")
+                return redirect("/settings", request, "Can't delete the last admin")
             # Their calibrations stay; they just show no "By" name afterwards
             c.execute("UPDATE calibrations SET created_by=NULL WHERE created_by=?", (uid,))
             name = c.execute("SELECT username FROM users WHERE id=?", (uid,)).fetchone()
             c.execute("DELETE FROM users WHERE id=?", (uid,))
-            return redirect("/admin", request, f"User {name[0] if name else ''} deleted")
+            return redirect("/settings", request, f"User {name[0] if name else ''} deleted")
         elif action == "reset":
             pw = f.get("password", "")
             if len(pw) < 8:
-                return redirect("/admin", request, "Password must be 8+ characters")
+                return redirect("/settings", request, "Password must be 8+ characters")
             if "confirm" in f and pw != f.get("confirm"):
-                return redirect("/admin", request, "Passwords didn't match, nothing changed")
+                return redirect("/settings", request, "Passwords didn't match, nothing changed")
             c.execute("UPDATE users SET password_hash=? WHERE id=?", (db.hash_password(pw), uid))
             name = c.execute("SELECT username FROM users WHERE id=?", (uid,)).fetchone()
-            return redirect("/admin", request, f"Password reset for {name[0] if name else 'user'}")
-    return redirect("/admin", request, "User updated")
+            return redirect("/settings", request, f"Password reset for {name[0] if name else 'user'}")
+    return redirect("/settings", request, "User updated")
 
 
 def _admin_item(c, request, table, fk, label, action, item_id, values, sql_set):
@@ -687,35 +692,35 @@ def _admin_item(c, request, table, fk, label, action, item_id, values, sql_set):
     return "Nothing changed"
 
 
-@app.post("/admin/printers")
+@app.post("/settings/printers")
 async def admin_printers(request: Request):
     current_user(request, admin=True)
     f = await form_data(request)
     name = txt(f.get("name"))
     action = f.get("action", "add")
     if action != "delete" and not name:
-        return redirect("/admin", request, "Printer model name is required")
+        return redirect("/settings", request, "Printer model name is required")
     with get_db() as c:
         msg = _admin_item(c, request, "printer_models", "printer_model_id", "Printer model",
                           action, int(f.get("id") or 0),
                           {"name": name, "notes": txt(f.get("notes"))}, "name=?, notes=?")
-    return redirect("/admin", request, msg)
+    return redirect("/settings", request, msg)
 
 
-@app.post("/admin/nozzles")
+@app.post("/settings/nozzles")
 async def admin_nozzles(request: Request):
     current_user(request, admin=True)
     f = await form_data(request)
     d, m = num(f.get("diameter_mm")), txt(f.get("material"))
     action = f.get("action", "add")
     if action != "delete" and not (d and m):
-        return redirect("/admin", request, "Nozzle diameter and material are required")
+        return redirect("/settings", request, "Nozzle diameter and material are required")
     with get_db() as c:
         msg = _admin_item(c, request, "nozzles", "nozzle_id", "Nozzle", action,
                           int(f.get("id") or 0),
                           {"diameter_mm": d, "material": m, "notes": txt(f.get("notes"))},
                           "diameter_mm=?, material=?, notes=?")
-    return redirect("/admin", request, msg)
+    return redirect("/settings", request, msg)
 
 
 # ---------------------------------------------------------------- backup / restore
@@ -742,7 +747,7 @@ def _snapshot(dest: Path):
         src.close()
 
 
-@app.get("/admin/backup")
+@app.get("/settings/backup")
 def admin_backup(request: Request):
     current_user(request, admin=True)
     name = f"filamentdb-{_stamp()}.sqlite3.gz"
@@ -774,13 +779,13 @@ def _check_backup(path: Path):
     return None
 
 
-@app.post("/admin/restore")
+@app.post("/settings/restore")
 async def admin_restore(request: Request):
     current_user(request, admin=True)
     form = await form_data(request)
     up = form.get("file")
     if not up or not getattr(up, "filename", ""):
-        return redirect("/admin", request, "Choose a backup file first")
+        return redirect("/settings", request, "Choose a backup file first")
     data_dir = _data_dir()
     with tempfile.TemporaryDirectory(dir=data_dir) as tmp:
         upload, cand = Path(tmp) / "upload", Path(tmp) / "restore.sqlite3"
@@ -795,13 +800,13 @@ async def admin_restore(request: Request):
                 while chunk := src.read(1024 * 1024):
                     total += len(chunk)
                     if total > MAX_RESTORE_BYTES:
-                        return redirect("/admin", request, "Backup is too large")
+                        return redirect("/settings", request, "Backup is too large")
                     out.write(chunk)
         except (OSError, EOFError):
-            return redirect("/admin", request, "Couldn't unpack that file (damaged .gz?)")
+            return redirect("/settings", request, "Couldn't unpack that file (damaged .gz?)")
         err = _check_backup(cand)
         if err:
-            return redirect("/admin", request, err)
+            return redirect("/settings", request, err)
         # Safety copy of the current data, then copy the backup into the live database
         safe = data_dir / f"filamentdb.sqlite3.before-restore-{_stamp()}"
         _snapshot(safe)

@@ -3,7 +3,7 @@
 {% if needs_setup %}
 <div class="card setup-note">
   <b>Getting started:</b> add your printer model and nozzle
-  {% if user.is_admin %}under <a href="/admin">Admin</a>{% else %}(ask an admin){% endif %}
+  {% if user.is_admin %}under <a href="/settings">Settings</a>{% else %}(ask an admin){% endif %}
   before entering calibrations. Then add a product line (brand + material) and its colors.
 </div>
 {% endif %}

@@ -23,7 +23,7 @@
   {% if user %}
   <nav>
     <a href="/">Filaments</a>
-    {% if user.is_admin %}<a href="/admin">Admin</a>{% endif %}
+    {% if user.is_admin %}<a href="/settings">Settings</a>{% endif %}
     <a href="/account">{{ user.username }}{% if user.view_only %} <span class="muted small">(view only)</span>{% endif %}</a>
     <form method="post" action="/logout" class="inline">
       <input type="hidden" name="csrf" value="{{ csrf }}">

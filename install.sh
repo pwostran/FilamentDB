@@ -145,4 +145,4 @@ if [[ -n "$HOSTNAME_FQDN" ]]; then
 else
   echo "Browse to http://${IP:-SERVER-IP}$SUFFIX"
 fi
-echo "First steps: Admin -> add your printer model and nozzle, then add product lines and colors."
+echo "First steps: Settings -> add your printer model and nozzle, then add product lines and colors."
