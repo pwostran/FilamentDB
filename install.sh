@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # FilamentDB installer for Ubuntu Server (24.04 or newer, no Docker).
-# Run from the unpacked folder:  sudo ./install.sh
+# Run from the unpacked folder:  sudo bash install.sh
 # Safe to re-run to update: it keeps the database, users and settings.
 set -euo pipefail
 
@@ -11,7 +11,7 @@ ENV_FILE=$CONF_DIR/filamentdb.env
 SVC_USER=filamentdb
 APP_PORT=8017            # internal port, only reachable from this machine
 
-[[ $EUID -eq 0 ]] || { echo "Run with sudo:  sudo ./install.sh"; exit 1; }
+[[ $EUID -eq 0 ]] || { echo "Run with sudo:  sudo bash install.sh"; exit 1; }
 SRC="$(cd "$(dirname "$0")" && pwd)"
 
 ask() { local p="$1" d="${2:-}" v; read -rp "$p${d:+ [$d]}: " v; echo "${v:-$d}"; }

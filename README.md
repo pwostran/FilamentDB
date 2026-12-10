@@ -28,7 +28,7 @@ On the server, download and run the installer:
 ```bash
 curl -L https://github.com/pwostran/FilamentDB/archive/refs/heads/main.tar.gz | tar xz
 cd FilamentDB-main
-sudo ./install.sh
+sudo bash install.sh
 ```
 
 Or with git:
@@ -36,7 +36,7 @@ Or with git:
 ```bash
 git clone https://github.com/pwostran/FilamentDB.git
 cd FilamentDB
-sudo ./install.sh
+sudo bash install.sh
 ```
 
 The installer asks for:
@@ -84,7 +84,7 @@ sudo filamentdb create-user NAME [--admin]  # add a user, or reset a password
 
 **Forgot the admin password?** On the server, run `sudo filamentdb create-user YOURNAME --admin`. It sets a new password for that user.
 
-**Updating:** download a backup from the Admin page first. Then get the new version (download it again as above, or `git pull` in your clone) and run `sudo ./install.sh` again, pressing Enter at each prompt to keep your answers. Your data, users and settings are kept, and any database changes are applied automatically.
+**Updating:** download a backup from the Admin page first. Then get the new version (download it again as above, or `git pull` in your clone) and run `sudo bash install.sh` again, pressing Enter at each prompt to keep your answers. Your data, users and settings are kept, and any database changes are applied automatically.
 
 ## Notes
 
