@@ -481,6 +481,9 @@ def filament_detail(request: Request, fid: int):
 
 
 # ---------------------------------------------------------------- calibrations
+SLICER_FIELDS = ("max_volumetric_speed", "retraction_length", "retraction_speed")
+
+
 def _cal_defaults(c, fid):
     """Prefill: last calibration of this filament, else product-line defaults."""
     last = c.execute("""SELECT * FROM calibrations WHERE filament_id=?
@@ -496,6 +499,8 @@ def _cal_defaults(c, fid):
                              else line["default_pressure_advance"]),
         "nozzle_temp": (last["nozzle_temp"] if last and last["nozzle_temp"]
                         else line["default_nozzle_temp"]),
+        # carried over from the last calibration, if it had them
+        **{k: (last[k] if last else None) for k in SLICER_FIELDS},
         "calibrated_on": date.today().isoformat(),
     }
 
@@ -546,9 +551,10 @@ async def cal_save(request: Request):
                         "Pass 2 needs the flow it was printed at")
     final = print_flow * factor2 if factor2 is not None else flow1
 
-    if final is None and num(f.get("pressure_advance")) is None:
+    extras = {k: num(f.get(k)) for k in SLICER_FIELDS}
+    if final is None and num(f.get("pressure_advance")) is None and all(v is None for v in extras.values()):
         return redirect(request.headers.get("referer", "/"), request,
-                        "Enter wall measurements, a flow ratio, or pressure advance")
+                        "Enter wall measurements, a flow ratio, pressure advance, or retraction / max volumetric speed")
     row = {
         "filament_id": fid,
         "printer_model_id": int(f["printer_model_id"]),
@@ -564,6 +570,7 @@ async def cal_save(request: Request):
         "flow_ratio": round(final, 4) if final else None,
         "pressure_advance": num(f.get("pressure_advance")),
         "nozzle_temp": num(f.get("nozzle_temp")),
+        **extras,
         "notes": txt(f.get("notes")),
     }
     with get_db() as c:

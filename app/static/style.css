@@ -116,8 +116,8 @@ table.meas tbody th { white-space:nowrap; }
 /* History tables: same column widths in every nozzle section */
 table.hist td { overflow-wrap:anywhere; }
 table.hist td.num { overflow-wrap:normal; white-space:nowrap; }
-th.h-date { width:12%; } th.h-printer { width:15%; } th.h-avg { width:9%; } th.h-flow { width:13%; }
-th.h-pa { width:8%; } th.h-temp { width:7%; } th.h-by { width:9%; } th.h-notes { width:16%; } th.h-acts { width:11%; }
+th.h-date { width:11%; } th.h-printer { width:14%; } th.h-flow { width:12%; } th.h-pa { width:7%; }
+th.h-temp { width:6%; } th.h-mvs { width:7%; } th.h-ret { width:10%; } th.h-by { width:8%; } th.h-notes { width:14%; } th.h-acts { width:11%; }
 @media (max-width:640px) {
   th.h-date { width:28%; } th.h-printer { width:20%; } th.h-flow { width:19%; } th.h-pa { width:15%; } th.h-acts { width:18%; }
 }
@@ -175,10 +175,11 @@ header { position:sticky; top:0; z-index:20; }
 .printer-title { margin:.2rem 0 .4rem; font-size:1.1rem; }
 .printer-group .nozzle-group { margin:.6rem 0; }
 /* grouped tables have no printer column */
-table.hist.noprinter th.h-date { width:15%; } table.hist.noprinter th.h-avg { width:10%; }
-table.hist.noprinter th.h-flow { width:15%; } table.hist.noprinter th.h-pa { width:10%; }
-table.hist.noprinter th.h-temp { width:8%; } table.hist.noprinter th.h-by { width:10%; }
-table.hist.noprinter th.h-notes { width:20%; } table.hist.noprinter th.h-acts { width:12%; }
+table.hist.noprinter th.h-date { width:13%; } table.hist.noprinter th.h-flow { width:13%; }
+table.hist.noprinter th.h-pa { width:8%; } table.hist.noprinter th.h-temp { width:7%; }
+table.hist.noprinter th.h-mvs { width:8%; } table.hist.noprinter th.h-ret { width:11%; }
+table.hist.noprinter th.h-by { width:9%; } table.hist.noprinter th.h-notes { width:19%; }
+table.hist.noprinter th.h-acts { width:12%; }
 @media (max-width:640px) {
   .printer-group { padding-left:.5rem; }
   table.hist.noprinter th.h-date { width:32%; } table.hist.noprinter th.h-flow { width:24%; }

@@ -56,9 +56,13 @@
 
   <div class="result final"><span>Final Flow Ratio (Saved)</span><b id="final">—</b></div>
 
-  <div class="two">
+  {% macro numval(v) %}{{ ('%g'|format(v)) if v is not none else '' }}{% endmacro %}
+  <div class="three">
     <label>Pressure Advance <input name="pressure_advance" inputmode="decimal" value="{{ cal.pressure_advance if cal.pressure_advance is not none else '' }}"></label>
     <label>Nozzle Temp (°C) <input name="nozzle_temp" inputmode="decimal" value="{{ cal.nozzle_temp|int if cal.nozzle_temp else '' }}"></label>
+    <label>Max Volumetric Speed (mm³/s) <input name="max_volumetric_speed" inputmode="decimal" value="{{ numval(cal.max_volumetric_speed) }}"></label>
+    <label>Retraction Length (mm) <input name="retraction_length" inputmode="decimal" value="{{ numval(cal.retraction_length) }}"></label>
+    <label>Retraction Speed (mm/s) <input name="retraction_speed" inputmode="decimal" value="{{ numval(cal.retraction_speed) }}"></label>
   </div>
   <label>Notes <textarea name="notes" placeholder="Lot, spool, humidity, anything unusual">{{ cal.notes or '' }}</textarea></label>
   <button>Save Calibration</button>

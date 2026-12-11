@@ -19,6 +19,9 @@ EXTRA_COLS = [(c, "REAL") for c in P2_COLS] + [
     ("flow_pass1", "REAL"),        # flow from pass 1 (flow_ratio = final flow)
     ("p2_print_flow", "REAL"),     # flow the pass-2 cube was printed at
     ("p2_avg_wall", "REAL"),
+    ("max_volumetric_speed", "REAL"),   # mm³/s
+    ("retraction_length", "REAL"),      # mm
+    ("retraction_speed", "REAL"),       # mm/s
 ]
 
 SCHEMA = f"""

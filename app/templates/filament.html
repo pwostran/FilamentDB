@@ -26,18 +26,19 @@
 {% macro history(rows, grouped) %}
 <div class="scroll">
 <table class="grid fixed hist{{ ' noprinter' if grouped }}">
-  <thead><tr><th class="h-date">Date</th>{% if not grouped %}<th class="h-printer">Printer / Nozzle</th>{% endif %}<th class="h-avg hide-sm">Avg Wall</th><th class="h-flow">Flow</th><th class="h-pa">PA</th><th class="h-temp hide-sm">Temp</th><th class="h-by hide-sm">By</th><th class="h-notes hide-sm">Notes</th><th class="h-acts"></th></tr></thead>
+  <thead><tr><th class="h-date">Date</th>{% if not grouped %}<th class="h-printer">Printer / Nozzle</th>{% endif %}<th class="h-flow">Flow</th><th class="h-pa">PA</th><th class="h-temp hide-sm">Temp</th><th class="h-mvs hide-sm" title="Max volumetric speed (mm³/s)">Max Vol</th><th class="h-ret hide-sm" title="Retraction length (mm) @ speed (mm/s)">Retraction</th><th class="h-by hide-sm">By</th><th class="h-notes hide-sm">Notes</th><th class="h-acts"></th></tr></thead>
   <tbody>
   {% for c in rows %}
   <tr>
     <td><span class="nowrap">{{ c.calibrated_on|mdy or 'unknown' }}</span>
       {% if c.notes %}<div class="show-sm small muted">{{ c.notes }}</div>{% endif %}</td>
     {% if not grouped %}<td>{{ c.printer }}<br><span class="muted small">{{ c.diameter_mm }} {{ c.nozzle_material }}</span></td>{% endif %}
-    <td class="num hide-sm">{{ '%.4f'|format(c.avg_wall) if c.avg_wall else '—' }}</td>
     <td class="num"><b>{{ '%.4f'|format(c.flow_ratio) if c.flow_ratio else '—' }}</b>
       {% if c.p2_avg_wall %}<br><span class="muted small nowrap">P1 {{ '%.4f'|format(c.flow_pass1) if c.flow_pass1 else '—' }} → P2</span>{% endif %}</td>
     <td class="num">{{ c.pressure_advance if c.pressure_advance is not none else '—' }}</td>
     <td class="num hide-sm">{{ c.nozzle_temp|int if c.nozzle_temp else '—' }}</td>
+    <td class="num hide-sm">{{ '%g'|format(c.max_volumetric_speed) if c.max_volumetric_speed is not none else '—' }}</td>
+    <td class="num hide-sm">{% if c.retraction_length is not none %}{{ '%g'|format(c.retraction_length) }} mm{% if c.retraction_speed is not none %}<br><span class="muted small">@ {{ '%g'|format(c.retraction_speed) }} mm/s</span>{% endif %}{% elif c.retraction_speed is not none %}@ {{ '%g'|format(c.retraction_speed) }} mm/s{% else %}—{% endif %}</td>
     <td class="hide-sm">{{ c.username or '—' }}</td>
     <td class="small hide-sm">{{ c.notes or '' }}</td>
     <td class="nowrap acts">
@@ -63,6 +64,8 @@
     <div class="muted small">
       Current Flow <b>{{ '%.4f'|format(last.flow_ratio) if last.flow_ratio else '—' }}</b>
       {% if last.pressure_advance is not none %} · PA <b>{{ last.pressure_advance }}</b>{% endif %}
+      {% if last.max_volumetric_speed is not none %} · Max Vol <b>{{ '%g'|format(last.max_volumetric_speed) }}</b>{% endif %}
+      {% if last.retraction_length is not none %} · Retraction <b>{{ '%g'|format(last.retraction_length) }} mm</b>{% if last.retraction_speed is not none %} @ <b>{{ '%g'|format(last.retraction_speed) }}</b>{% endif %}{% endif %}
       · {{ n.cals|length }} run{{ 's' if n.cals|length != 1 }}
     </div>
   </div>
