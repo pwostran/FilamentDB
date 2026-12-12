@@ -66,15 +66,18 @@
     <div class="sub-body">
     {% if e['items'] %}
     <table class="grid fixed">
-      <thead><tr><th class="c-color">Color</th><th class="c-flow">Flow</th><th class="c-pa">PA</th><th class="c-temp">Temp</th><th class="c-date hide-sm">Last Calibrated</th></tr></thead>
+      <thead><tr><th class="c-color">Color</th><th class="c-noz hide-sm">Nozzle</th><th class="c-flow">Flow</th><th class="c-pa">PA</th><th class="c-temp">Temp</th><th class="c-mvs hide-sm hide-narrow">Max Vol.</th><th class="c-ret hide-sm">Retraction</th><th class="c-date hide-sm hide-narrow">Last Calibrated</th></tr></thead>
       <tbody>
       {% for f in e['items'] %}
       <tr class="row{% if f.archived %} archived{% endif %}" data-search="{{ f.color|lower }}" onclick="location='/filaments/{{ f.id }}'">
         <td class="color">{{ swatch(f) }}<a href="/filaments/{{ f.id }}">{{ f.color }}</a></td>
+        <td class="num hide-sm" title="{{ f.nozzle_material or '' }}">{{ (f.nozzle_size|num ~ ' mm') if f.nozzle_size else '—' }}</td>
         <td class="num">{{ '%.4f'|format(f.flow_ratio) if f.flow_ratio else '—' }}</td>
         <td class="num">{{ f.pressure_advance if f.pressure_advance is not none else (f.default_pressure_advance or '—') }}</td>
-        <td class="num">{{ (f.nozzle_temp or f.default_nozzle_temp)|int if (f.nozzle_temp or f.default_nozzle_temp) else '—' }}</td>
-        <td class="nowrap hide-sm">{{ f.calibrated_on|mdy or ('unknown' if f.runs else 'never') }}</td>
+        <td class="num nowrap">{{ ((f.nozzle_temp or f.default_nozzle_temp)|int ~ '°C') if (f.nozzle_temp or f.default_nozzle_temp) else '—' }}</td>
+        <td class="num mvs hide-sm hide-narrow">{% if f.max_volumetric_speed is not none %}<span class="nowrap">{{ f.max_volumetric_speed|num }}</span> <span class="unit nowrap">mm³/s</span>{% else %}—{% endif %}</td>
+        <td class="num ret hide-sm">{% if f.retraction_length is not none %}<span class="nowrap">{{ f.retraction_length|num }} mm</span>{% if f.retraction_speed is not none %} <span class="nowrap">@ {{ f.retraction_speed|num }} mm/s</span>{% endif %}{% elif f.retraction_speed is not none %}<span class="nowrap">{{ f.retraction_speed|num }} mm/s</span>{% else %}—{% endif %}</td>
+        <td class="nowrap hide-sm hide-narrow">{{ f.calibrated_on|mdy or ('unknown' if f.runs else 'never') }}</td>
       </tr>
       {% endfor %}
       </tbody>

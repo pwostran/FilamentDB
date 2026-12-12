@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS calibrations (
     filament_id       INTEGER NOT NULL REFERENCES filaments(id) ON DELETE CASCADE,
     printer_model_id  INTEGER NOT NULL REFERENCES printer_models(id),
     nozzle_id         INTEGER NOT NULL REFERENCES nozzles(id),
-    calibrated_on     TEXT,              -- YYYY-MM-DD (NULL = unknown, from import)
+    calibrated_on     TEXT,              -- YYYY-MM-DD (NULL = unknown)
     target_line_width REAL NOT NULL DEFAULT 0.48,
     {", ".join(f"{c} REAL" for c in MEAS_COLS)},
     avg_wall          REAL,

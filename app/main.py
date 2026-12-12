@@ -52,6 +52,7 @@ def mdy(iso):
 
 
 templates.env.filters["mdy"] = mdy
+templates.env.filters["num"] = lambda v: ("%g" % v) if isinstance(v, (int, float)) else v
 
 
 def swatch_svg(hexes, transparent=False, cls="swatch"):
@@ -199,6 +200,8 @@ def color_options(c):
 LATEST_SQL = """
 SELECT f.*, pl.brand, pl.name AS line_name,
        cal.flow_ratio, cal.pressure_advance, cal.nozzle_temp, cal.calibrated_on,
+       cal.retraction_length, cal.retraction_speed, cal.max_volumetric_speed,
+       noz.diameter_mm AS nozzle_size, noz.material AS nozzle_material,
        (SELECT COUNT(*) FROM calibrations x WHERE x.filament_id = f.id) AS runs,
        pl.default_nozzle_temp, pl.default_pressure_advance
 FROM filaments f
@@ -206,6 +209,7 @@ JOIN product_lines pl ON pl.id = f.product_line_id
 LEFT JOIN calibrations cal ON cal.id = (
     SELECT id FROM calibrations c2 WHERE c2.filament_id = f.id
     ORDER BY c2.calibrated_on IS NULL, c2.calibrated_on DESC, c2.id DESC LIMIT 1)
+LEFT JOIN nozzles noz ON noz.id = cal.nozzle_id
 """
 
 

@@ -28,7 +28,8 @@ input[type=color] { width:3rem; padding:0; height:2.3rem; }
 textarea { min-height:4rem; }
 button, .btn { display:inline-block; padding:.5rem .9rem; font:inherit; border:0; border-radius:6px; background:var(--btn); color:#fff; cursor:pointer; text-decoration:none; margin-top:.5rem; }
 .btn.secondary { background:transparent; color:var(--acc); border:1px solid var(--line); }
-button.link { background:none; color:var(--acc); padding:0 .3rem; margin:0; }
+button.link { background:none; color:var(--acc); padding:0 .3rem; margin:0; border:0; line-height:inherit;
+              vertical-align:baseline; -webkit-appearance:none; appearance:none; }
 button.danger, .danger { color:var(--danger); }
 form.inline { display:inline; }
 .two, .three { display:grid; gap:0 1rem; grid-template-columns:1fr 1fr; }
@@ -77,8 +78,9 @@ details summary { cursor:pointer; font-weight:600; }
 /* Same column widths in every subtype table so they line up */
 table.grid.fixed { table-layout:fixed; }
 table.grid.fixed td.color { overflow-wrap:anywhere; }
-th.c-color { width:30%; } th.c-flow { width:17%; } th.c-pa { width:15%; }
-th.c-temp { width:14%; } th.c-date { width:24%; }
+th.c-color { width:22%; } th.c-noz { width:9%; } th.c-flow { width:11%; } th.c-pa { width:9%; }
+th.c-temp { width:8%; } th.c-mvs { width:9%; } th.c-ret { width:17%; } th.c-date { width:15%; }
+table.grid.fixed td.ret { white-space:normal; }
 
 /* Phones */
 @media (max-width:640px) {
@@ -107,17 +109,15 @@ table.meas tbody th { white-space:nowrap; }
 .show-sm { display:none; }
 @media (max-width:640px) {
   .show-sm { display:block; }
-  td.acts { white-space:normal; }
-  td.acts a, td.acts form { display:block; margin-bottom:.3rem; }
-  td.acts button.link { padding:0; }
 }
 .nozzle-group { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:.4rem 1rem .6rem; margin:.8rem 0; }
 .stats small { display:block; font-size:.75rem; margin-top:.1rem; }
 /* History tables: same column widths in every nozzle section */
 table.hist td { overflow-wrap:anywhere; }
 table.hist td.num { overflow-wrap:normal; white-space:nowrap; }
-th.h-date { width:11%; } th.h-printer { width:14%; } th.h-flow { width:12%; } th.h-pa { width:7%; }
-th.h-temp { width:6%; } th.h-mvs { width:7%; } th.h-ret { width:10%; } th.h-by { width:8%; } th.h-notes { width:14%; } th.h-acts { width:11%; }
+th.h-date { width:11%; } th.h-printer { width:14%; } th.h-flow { width:12%; }
+th.h-pa { width:7%; } th.h-temp { width:6%; } th.h-mvs { width:7%; } th.h-ret { width:15%; } th.h-by { width:8%; }
+th.h-notes { width:9%; } th.h-acts { width:11%; }
 @media (max-width:640px) {
   th.h-date { width:28%; } th.h-printer { width:20%; } th.h-flow { width:19%; } th.h-pa { width:15%; } th.h-acts { width:18%; }
 }
@@ -175,11 +175,11 @@ header { position:sticky; top:0; z-index:20; }
 .printer-title { margin:.2rem 0 .4rem; font-size:1.1rem; }
 .printer-group .nozzle-group { margin:.6rem 0; }
 /* grouped tables have no printer column */
-table.hist.noprinter th.h-date { width:13%; } table.hist.noprinter th.h-flow { width:13%; }
-table.hist.noprinter th.h-pa { width:8%; } table.hist.noprinter th.h-temp { width:7%; }
-table.hist.noprinter th.h-mvs { width:8%; } table.hist.noprinter th.h-ret { width:11%; }
-table.hist.noprinter th.h-by { width:9%; } table.hist.noprinter th.h-notes { width:19%; }
-table.hist.noprinter th.h-acts { width:12%; }
+table.hist.noprinter th.h-date { width:13%; }
+table.hist.noprinter th.h-flow { width:13%; } table.hist.noprinter th.h-pa { width:9%; }
+table.hist.noprinter th.h-temp { width:8%; } table.hist.noprinter th.h-mvs { width:9%; }
+table.hist.noprinter th.h-ret { width:16%; } table.hist.noprinter th.h-by { width:9%; }
+table.hist.noprinter th.h-notes { width:11%; } table.hist.noprinter th.h-acts { width:12%; }
 @media (max-width:640px) {
   .printer-group { padding-left:.5rem; }
   table.hist.noprinter th.h-date { width:32%; } table.hist.noprinter th.h-flow { width:24%; }
@@ -234,4 +234,37 @@ section.line:not(.open):not(.forced) { padding-bottom:.4rem; }
 .sub-toggle:hover .tag { filter:brightness(1.15); }
 .sub-toggle:focus-visible { outline:2px solid var(--btn); outline-offset:2px; }
 @media (max-width:640px) { .sub-meta .mini-swatches { display:none; } }
+.stats small.unit { display:inline; font-size:.8rem; color:var(--muted); margin:0; }
+table.hist td.num.ret { white-space:normal; }   /* wraps before the @ only when the column is narrow */
+/* Tablets: drop the "By" column from the history so the row fits */
+@media (min-width:641px) and (max-width:1024px) {
+  .hide-md { display:none; }
+  th.h-date { width:13%; } th.h-notes { width:17%; }
+  table.hist.noprinter th.h-date { width:15%; } table.hist.noprinter th.h-notes { width:19%; }
+}
+/* Narrow windows between phone and tablet (641-760px): use the phone layout for the history table */
+@media (min-width:641px) and (max-width:760px) {
+  table.hist .hide-sm { display:none; }
+  th.h-date { width:28%; } th.h-printer { width:20%; } th.h-flow { width:19%; } th.h-pa { width:15%; } th.h-acts { width:18%; }
+  table.hist.noprinter th.h-date { width:32%; } table.hist.noprinter th.h-flow { width:24%; }
+  table.hist.noprinter th.h-pa { width:18%; } table.hist.noprinter th.h-acts { width:26%; }
+}
+/* Edit / Delete: one row that lines up the link and the button the same way in every browser
+   (Firefox draws <button> a little lower than text). Stacks on smaller screens. */
+.acts-row { display:flex; align-items:center; gap:.7rem; }
+table.hist td.acts { overflow-wrap:normal; }
+.acts-row a, .acts-row button.link { white-space:nowrap; }
+.acts-row form { display:flex; margin:0; }
+.acts-row a, .acts-row button.link { display:block; margin:0; padding:0; border:0; background:none;
+  font:inherit; line-height:1.45; -webkit-appearance:none; appearance:none; }
+@media (max-width:1280px) { .acts-row { flex-direction:column; align-items:flex-start; gap:.35rem; } }
+/* Narrow windows (641-760px): home tables drop Max Vol. and Last Calibrated */
+@media (min-width:641px) and (max-width:760px) {
+  .hide-narrow { display:none; }
+  th.c-color { width:27%; } th.c-noz { width:12%; } th.c-flow { width:15%; } th.c-pa { width:12%; }
+  th.c-temp { width:10%; } th.c-ret { width:24%; }
+}
+/* Max Vol. cells: number + unit, the unit drops to a second line only if the column is narrow */
+table.grid td.mvs { white-space:normal; }
+td.mvs .unit { color:var(--muted); font-size:.85em; }
 .setup-note { border-left:4px solid var(--acc); }
