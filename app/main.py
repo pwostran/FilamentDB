@@ -168,6 +168,7 @@ def lookups(c):
         "printers": c.execute("SELECT * FROM printer_models ORDER BY name").fetchall(),
         "nozzles": c.execute("SELECT * FROM nozzles ORDER BY diameter_mm, material").fetchall(),
         "lines": c.execute("SELECT * FROM product_lines ORDER BY brand, name").fetchall(),
+        "default_wall_offset": db.default_wall_offset(c),
         "colors": [r[0] for r in c.execute(
             "SELECT DISTINCT color FROM filaments ORDER BY color COLLATE NOCASE")],
     }
@@ -199,16 +200,18 @@ def color_options(c):
 
 LATEST_SQL = """
 SELECT f.*, pl.brand, pl.name AS line_name,
-       cal.flow_ratio, cal.pressure_advance, cal.nozzle_temp, cal.calibrated_on,
-       cal.retraction_length, cal.retraction_speed, cal.max_volumetric_speed,
+       cal.id AS cal_id, cal.flow_ratio, cal.pressure_advance, cal.nozzle_temp, cal.calibrated_on,
+       cal.retraction_length, cal.retraction_speed, cal.max_volumetric_speed, cal.flow_raw,
        noz.diameter_mm AS nozzle_size, noz.material AS nozzle_material,
        (SELECT COUNT(*) FROM calibrations x WHERE x.filament_id = f.id) AS runs,
        pl.default_nozzle_temp, pl.default_pressure_advance
 FROM filaments f
 JOIN product_lines pl ON pl.id = f.product_line_id
-LEFT JOIN calibrations cal ON cal.id = (
-    SELECT id FROM calibrations c2 WHERE c2.filament_id = f.id
-    ORDER BY c2.calibrated_on IS NULL, c2.calibrated_on DESC, c2.id DESC LIMIT 1)
+LEFT JOIN calibrations cal ON cal.id = COALESCE(
+    (SELECT id FROM calibrations c2 WHERE c2.filament_id = f.id AND c2.nozzle_id = f.show_nozzle_id
+     ORDER BY c2.calibrated_on IS NULL, c2.calibrated_on DESC, c2.id DESC LIMIT 1),
+    (SELECT id FROM calibrations c3 WHERE c3.filament_id = f.id
+     ORDER BY c3.calibrated_on IS NULL, c3.calibrated_on DESC, c3.id DESC LIMIT 1))
 LEFT JOIN nozzles noz ON noz.id = cal.nozzle_id
 """
 
@@ -475,13 +478,45 @@ def filament_detail(request: Request, fid: int):
         mode = "flat"               # one printer, one nozzle: a single table
 
     latest = None                   # say where "Current flow" comes from when it's ambiguous
-    if cals and mode != "flat":
-        r = cals[0]
+    shown = next((r for r in cals if r["id"] == fil["cal_id"]), None)
+    if shown and mode != "flat":
+        r = shown
         latest = f'{r["diameter_mm"]:g} mm {r["nozzle_material"]}'
         if mode == "printer":
             latest = f'{r["printer"]} · {latest}'
+    with get_db() as c:
+        outdated = sum(1 for _ in db.recalc_rows(c, fid))
+    show_opts = []                  # nozzles this color has calibrations for, newest first
+    for r in cals:
+        if r["nozzle_id"] not in [o[0] for o in show_opts]:
+            show_opts.append((r["nozzle_id"], f'{r["diameter_mm"]:g} mm {r["nozzle_material"]}'))
     return render(request, "filament.html", u, f=fil, cals=cals, mode=mode,
-                  printers=printers, latest_nozzle=latest)
+                  printers=printers, latest_nozzle=latest, outdated=outdated, show_opts=show_opts)
+
+
+@app.post("/filaments/{fid}/show")
+async def filament_show(request: Request, fid: int):
+    """Pick which nozzle's calibration the home screen shows for this color."""
+    current_user(request, edit=True)
+    f = await form_data(request)
+    nid = int(f["nozzle_id"]) if (f.get("nozzle_id") or "").isdigit() else None
+    with get_db() as c:
+        if nid is not None and not c.execute("SELECT 1 FROM nozzles WHERE id=?", (nid,)).fetchone():
+            nid = None
+        c.execute("UPDATE filaments SET show_nozzle_id=? WHERE id=?", (nid, fid))
+    return redirect(f"/filaments/{fid}", request)
+
+
+@app.post("/filaments/{fid}/recalculate")
+async def filament_recalculate(request: Request, fid: int):
+    current_user(request, edit=True)
+    await form_data(request)
+    with get_db() as c:
+        changes = db.recalc_all(c, fid)
+    n = len(changes)
+    return redirect(f"/filaments/{fid}", request,
+                    f"Updated {n} calibration{'s' if n != 1 else ''} with the current wall offset"
+                    if n else "All calibrations already match the current wall offset")
 
 
 # ---------------------------------------------------------------- calibrations
@@ -520,7 +555,7 @@ def cal_new(request: Request, fid: int):
                 and c.execute("SELECT 1 FROM nozzles").fetchone()):
             return redirect("/settings" if u["is_admin"] else f"/filaments/{fid}", request,
                             "Add a printer model and a nozzle under Settings before calibrating")
-        return render(request, "cal_form.html", u, f=fil, cal=_cal_defaults(c, fid),
+        return render(request, "cal_form.html", u, f=fil, cal=_cal_defaults(c, fid), fil_offsets=db.filament_offsets(c, fid),
                       cal_id=None, **lookups(c))
 
 
@@ -532,7 +567,8 @@ def cal_edit(request: Request, cid: int):
         if not cal:
             raise HTTPException(404)
         fil = c.execute(LATEST_SQL + " WHERE f.id=?", (cal["filament_id"],)).fetchone()
-        return render(request, "cal_form.html", u, f=fil, cal=dict(cal), cal_id=cid, **lookups(c))
+        return render(request, "cal_form.html", u, f=fil, cal=dict(cal), cal_id=cid,
+                      fil_offsets=db.filament_offsets(c, fil["id"]), **lookups(c))
 
 
 @app.post("/calibrations/save")
@@ -541,19 +577,38 @@ async def cal_save(request: Request):
     f = await form_data(request)
     fid = int(f["filament_id"])
     target = num(f.get("target_line_width")) or 0.48
-    meas = {col: num(f.get(col)) for col in MEAS_COLS}
-    avg, flow1 = compute_flow(meas, target)
-    if flow1 is None:
-        flow1 = num(f.get("flow_ratio_manual"))  # no measurements: allow typing flow directly
+    nozzle_id = int(f["nozzle_id"])
+    with get_db() as c:
+        if "wall_offset" in f:          # this filament on this nozzle: blank = use the nozzle's
+            fo = num(f.get("wall_offset"))
+            if fo is not None and not 0 <= fo <= 0.05:
+                return redirect(request.headers.get("referer", "/"), request,
+                                "Wall offset must be between 0 and 0.05 mm")
+            db.set_filament_offset(c, fid, nozzle_id, fo)
+        offset = db.wall_offset_for(c, nozzle_id, fid)
 
-    # Optional second pass: cube printed at flow1 (or whatever was entered), measured again
+    # Pass 1: raw = target / avg wall, corrected for walls reading a few microns wide
+    meas = {col: num(f.get(col)) for col in MEAS_COLS}
+    avg, raw1 = compute_flow(meas, target)
+    measured = raw1 is not None
+    flow1 = db.correct_flow(raw1, offset, target)
+    if flow1 is None:
+        raw1 = flow1 = num(f.get("flow_ratio_manual"))   # old typed-in flow: kept as is
+
+    # Optional pass 2: cube printed at the pass-1 flow (or what was entered), measured again
     p2 = {col: num(f.get(col)) for col in P2_COLS}
     avg2, factor2 = compute_flow(p2, target, prefix="p2_")
-    print_flow = num(f.get("p2_print_flow")) or flow1
+    # the cube was printed at the flow you'd type into the slicer: the 4-decimal pass-1 value
+    print_flow = num(f.get("p2_print_flow")) or (round(flow1, 4) if flow1 else None)
     if factor2 is not None and print_flow is None:
         return redirect(request.headers.get("referer", "/"), request,
                         "Pass 2 needs the flow it was printed at")
-    final = print_flow * factor2 if factor2 is not None else flow1
+    if factor2 is not None:
+        raw_final = print_flow * factor2
+        final = db.correct_flow(raw_final, offset, target)
+        measured = True
+    else:
+        raw_final, final = raw1, flow1
 
     extras = {k: num(f.get(k)) for k in SLICER_FIELDS}
     if final is None and num(f.get("pressure_advance")) is None and all(v is None for v in extras.values()):
@@ -562,7 +617,7 @@ async def cal_save(request: Request):
     row = {
         "filament_id": fid,
         "printer_model_id": int(f["printer_model_id"]),
-        "nozzle_id": int(f["nozzle_id"]),
+        "nozzle_id": nozzle_id,
         "calibrated_on": txt(f.get("calibrated_on")),
         "target_line_width": target,
         **meas,
@@ -571,7 +626,9 @@ async def cal_save(request: Request):
         **p2,
         "p2_print_flow": round(print_flow, 4) if factor2 is not None else None,
         "p2_avg_wall": avg2,
-        "flow_ratio": round(final, 4) if final else None,
+        "flow_ratio": round(final, 4) if final else None,          # corrected = recommended
+        "flow_raw": round(raw_final, 4) if raw_final else None,
+        "wall_offset": offset if measured else None,
         "pressure_advance": num(f.get("pressure_advance")),
         "nozzle_temp": num(f.get("nozzle_temp")),
         **extras,
@@ -587,6 +644,8 @@ async def cal_save(request: Request):
             cols = ", ".join(row)
             c.execute(f"INSERT INTO calibrations ({cols}) VALUES ({','.join('?' * len(row))})",
                       tuple(row.values()))
+            # a new calibration is what you're printing with now: home screen goes back to the latest
+            c.execute("UPDATE filaments SET show_nozzle_id=NULL WHERE id=?", (fid,))
             msg = f"Calibration saved, flow {row['flow_ratio']}" if row["flow_ratio"] else "Saved"
     return redirect(f"/filaments/{fid}", request, msg)
 
@@ -622,7 +681,9 @@ def settings(request: Request):
         used_n = dict(c.execute("SELECT nozzle_id, COUNT(*) FROM calibrations "
                                 "GROUP BY nozzle_id").fetchall())
         return render(request, "settings.html", u, users=users, subtypes=subtypes,
-                      used_p=used_p, used_n=used_n, **lookups(c))
+                      used_p=used_p, used_n=used_n, wall_offset=db.default_wall_offset(c),
+                      outdated=sum(1 for _ in db.recalc_rows(c)),
+                      **lookups(c))
 
 
 # role -> (is_admin, view_only)
@@ -718,6 +779,32 @@ async def admin_printers(request: Request):
     return redirect("/settings", request, msg)
 
 
+@app.post("/settings/calibration")
+async def settings_calibration(request: Request):
+    current_user(request, admin=True)
+    f = await form_data(request)
+    off = num(f.get("wall_offset"))
+    if off is None or not 0 <= off <= 0.05:
+        return redirect("/settings", request, "Wall offset must be between 0 and 0.05 mm")
+    with get_db() as c:
+        c.execute("INSERT OR REPLACE INTO app_settings VALUES ('wall_offset', ?)", (str(off),))
+    return redirect("/settings", request, f"Default wall offset set to {off:g} mm")
+
+
+@app.post("/settings/recalculate")
+async def settings_recalculate(request: Request):
+    current_user(request, admin=True)
+    await form_data(request)
+    with get_db() as c:
+        changes = db.recalc_all(c)
+    if not changes:
+        return redirect("/settings", request, "All calibrations already match the current wall offsets")
+    moved = sum(1 for _, old, new in changes if old != new)
+    return redirect("/settings", request,
+                    f"Updated {len(changes)} calibration{'s' if len(changes) != 1 else ''} "
+                    f"({moved} flow value{'s' if moved != 1 else ''} changed)")
+
+
 @app.post("/settings/nozzles")
 async def admin_nozzles(request: Request):
     current_user(request, admin=True)
@@ -727,10 +814,14 @@ async def admin_nozzles(request: Request):
     if action != "delete" and not (d and m):
         return redirect("/settings", request, "Nozzle diameter and material are required")
     with get_db() as c:
+        off = num(f.get("wall_offset"))           # blank = use the default
+        if off is not None and not 0 <= off <= 0.05:
+            return redirect("/settings", request, "Wall offset must be between 0 and 0.05 mm")
         msg = _admin_item(c, request, "nozzles", "nozzle_id", "Nozzle", action,
                           int(f.get("id") or 0),
-                          {"diameter_mm": d, "material": m, "notes": txt(f.get("notes"))},
-                          "diameter_mm=?, material=?, notes=?")
+                          {"diameter_mm": d, "material": m, "notes": txt(f.get("notes")),
+                           "wall_offset": off},
+                          "diameter_mm=?, material=?, notes=?, wall_offset=?")
     return redirect("/settings", request, msg)
 
 

@@ -28,17 +28,20 @@
       <select name="printer_model_id">{% for p in printers %}<option value="{{ p.id }}" {% if p.id == cal.printer_model_id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>
     </label>
     <label>Nozzle
-      <select name="nozzle_id">{% for n in nozzles %}<option value="{{ n.id }}" {% if n.id == cal.nozzle_id %}selected{% endif %}>{{ n.diameter_mm }} mm {{ n.material }}</option>{% endfor %}</select>
+      <select name="nozzle_id" id="nozzle">{% for n in nozzles %}<option value="{{ n.id }}" data-offset="{{ n.wall_offset if n.wall_offset is not none else default_wall_offset }}" data-own="{{ 1 if n.wall_offset is not none else 0 }}" data-fil="{{ fil_offsets[n.id]|num if n.id in fil_offsets else '' }}" {% if n.id == cal.nozzle_id %}selected{% endif %}>{{ n.diameter_mm }} mm {{ n.material }}</option>{% endfor %}</select>
     </label>
   </div>
 
   <h2>Pass 1 — Wall Measurements (mm)</h2>
-  <p class="muted small">Cube test: measure each side at bottom, middle and top. Flow = target line width ÷ average of sides.</p>
+  <p class="muted small">Cube test: measure each side at bottom, middle and top. Raw flow = target line width ÷ average of sides, then corrected for the wall offset (this filament's box below for the chosen nozzle, else the nozzle's or the default in Settings), since calipers read walls a few microns wide.</p>
   {{ grid('') }}
-  <div class="three">
+  <div class="four">
     <label>Target Line Width (mm) <input name="target_line_width" id="target" inputmode="decimal" value="{{ cal.target_line_width or 0.48 }}"></label>
+    <label title="Saved for this filament on this nozzle. Leave blank to use the nozzle's offset.">Wall Offset (mm)
+      <input name="wall_offset" id="wall_offset" inputmode="decimal" value="{{ fil_offsets[cal.nozzle_id]|num if cal.nozzle_id in fil_offsets else '' }}">
+      <small class="muted" id="wo_hint">This filament on this nozzle · blank = nozzle's</small></label>
     <div class="result"><span>Pass 1 Avg</span><b id="p1_all">—</b></div>
-    <div class="result"><span>Pass 1 Flow</span><b id="p1_flow">—</b></div>
+    <div class="result"><span>Pass 1 Flow</span><b id="p1_flow">—</b><small class="muted raw" id="p1_raw"></small></div>
   </div>
   {# Editing an old calibration that only had a typed-in flow (no measurements): keep that flow #}
   {% if cal_id and not cal.avg_wall and cal.flow_pass1 %}<input type="hidden" name="flow_ratio_manual" id="manual" value="{{ cal.flow_pass1 }}">{% endif %}
@@ -50,11 +53,12 @@
     {{ grid('p2_') }}
     <div class="two">
       <div class="result"><span>Pass 2 Avg</span><b id="p2_all">—</b></div>
-      <div class="result"><span>Pass 2 Flow</span><b id="p2_flow">—</b></div>
+      <div class="result"><span>Pass 2 Flow</span><b id="p2_flow">—</b><small class="muted raw" id="p2_raw"></small></div>
     </div>
   </details>
 
-  <div class="result final"><span>Final Flow Ratio (Saved)</span><b id="final">—</b></div>
+  <div class="result final"><span>Final Flow Ratio (Saved)</span><b id="final">—</b>
+    <small class="muted raw" id="final_raw"></small></div>
 
   <div class="three">
     <label>Pressure Advance <input name="pressure_advance" inputmode="decimal" value="{{ cal.pressure_advance if cal.pressure_advance is not none else '' }}"></label>
@@ -85,21 +89,46 @@ function passAvg(p){
   }
   return sides.length ? sides.reduce((x, y) => x + y) / sides.length : null;
 }
+// Measured walls read a few microns wide, so: corrected = raw x (1 + wall offset / target)
+// Most specific wins: this filament on this nozzle > the nozzle's own offset > the default
+function offset(){
+  const o = $('nozzle').selectedOptions[0];
+  const nozzleMm = parseFloat(o.dataset.offset) || 0, nozzleSrc = o.dataset.own === '1' ? 'nozzle' : 'default';
+  $('wall_offset').placeholder = `${+nozzleMm.toFixed(4)} (${nozzleSrc})`;
+  const mine = n($('wall_offset').value) ?? ($('wall_offset').value.trim() === '0' ? 0 : null);
+  return mine !== null ? { mm: mine, src: 'this filament' } : { mm: nozzleMm, src: nozzleSrc };
+}
 function calc(){
   const t = n($('target').value) || 0.48;
+  const off = offset(), k = 1 + off.mm / t;
   const a1 = passAvg('p1_');
-  const f1 = a1 ? t / a1 : ($('manual') ? n($('manual').value) : null);
+  const raw1 = a1 ? t / a1 : null;
+  const f1 = raw1 ? raw1 * k : ($('manual') ? n($('manual').value) : null);
   $('p1_all').textContent = fmt(a1);
   $('p1_flow').textContent = fmt(f1);
+  $('p1_raw').textContent = raw1 ? 'Raw ' + raw1.toFixed(4) : '';
   $('p2_print').placeholder = f1 ? 'Pass 1 Flow: ' + f1.toFixed(4) : 'Flow the Cube Was Printed At';
   const a2 = passAvg('p2_');
-  const pf = n($('p2_print').value) || f1;
-  const f2 = a2 && pf ? pf * t / a2 : null;
+  const pf = n($('p2_print').value) || (f1 ? +f1.toFixed(4) : null);   // what you'd type in the slicer
+  const raw2 = a2 && pf ? pf * t / a2 : null;
+  const f2 = raw2 ? raw2 * k : null;
   $('p2_all').textContent = fmt(a2);
   $('p2_flow').textContent = fmt(f2);
+  $('p2_raw').textContent = raw2 ? 'Raw ' + raw2.toFixed(4) : '';
   $('final').textContent = fmt(f2 || f1);
+  const rawF = raw2 || raw1;
+  $('final_raw').textContent = rawF ? `Raw ${rawF.toFixed(4)} · wall offset ${+off.mm.toFixed(4)} mm (${off.src})` : '';
 }
-document.querySelectorAll('input.m, #target, #p2_print').forEach(i => i.addEventListener('input', calc));
+document.querySelectorAll('input.m, #target, #p2_print, #wall_offset').forEach(i => i.addEventListener('input', calc));
+// Each nozzle has its own box value for this filament; switching nozzles swaps it in
+let woNozzle = $('nozzle').value;
+$('nozzle').addEventListener('change', () => {
+  const opts = $('nozzle').options;
+  for (const o of opts) if (o.value === woNozzle) o.dataset.fil = $('wall_offset').value.trim();
+  woNozzle = $('nozzle').value;
+  $('wall_offset').value = $('nozzle').selectedOptions[0].dataset.fil || '';
+  calc();
+});
 // Enter jumps to the next measurement box (fast entry with calipers)
 ['p1_', 'p2_'].forEach(p => {
   const boxes = [...document.querySelectorAll(`input.m[data-pass="${p}"]`)];

@@ -15,8 +15,27 @@
   </div>
 </div>
 
+{% if show_opts|length > 1 %}
+<form method="post" action="/filaments/{{ f.id }}/show" class="show-pick">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Home Screen Shows
+    <select name="nozzle_id" onchange="this.form.submit()" {% if user.view_only %}disabled{% endif %}>
+      <option value="">Latest Calibration (Any Nozzle)</option>
+      {% for nid, label in show_opts %}<option value="{{ nid }}" {% if f.show_nozzle_id == nid %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+  <noscript><button>Set</button></noscript>
+</form>
+{% endif %}
+
+{% if outdated and not user.view_only %}
+<form method="post" action="/filaments/{{ f.id }}/recalculate" class="notice">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <span><b>{{ outdated }}</b> calibration{{ 's' if outdated != 1 }} of this color {{ 'use' if outdated != 1 else 'uses' }} an older wall offset.</span>
+  <button>Update</button>
+</form>
+{% endif %}
 <div class="stats">
-  <div><span>Current Flow</span><b>{{ '%.4f'|format(f.flow_ratio) if f.flow_ratio else '—' }}</b>{% if latest_nozzle %}<small class="muted">{{ latest_nozzle }}</small>{% endif %}</div>
+  <div><span>Current Flow</span><b>{{ '%.4f'|format(f.flow_ratio) if f.flow_ratio else '—' }}</b>{% if f.flow_raw and f.flow_raw != f.flow_ratio %}<small class="muted">Raw {{ '%.4f'|format(f.flow_raw) }}</small>{% endif %}{% if latest_nozzle %}<small class="muted">{{ latest_nozzle }}</small>{% endif %}</div>
   <div><span>Pressure Advance</span><b>{{ f.pressure_advance if f.pressure_advance is not none else (f.default_pressure_advance or '—') }}</b></div>
   <div><span>Nozzle Temp</span><b>{{ (f.nozzle_temp or f.default_nozzle_temp)|int if (f.nozzle_temp or f.default_nozzle_temp) else '—' }}{% if f.nozzle_temp or f.default_nozzle_temp %}°C{% endif %}</b></div>
   <div><span title="Max Volumetric Speed">Max Vol. Speed</span><b>{% if f.max_volumetric_speed is not none %}{{ f.max_volumetric_speed|num }} <small class="unit">mm³/s</small>{% else %}—{% endif %}</b></div>
@@ -36,6 +55,7 @@
       {% if c.notes %}<div class="show-sm small muted">{{ c.notes }}</div>{% endif %}</td>
     {% if not grouped %}<td>{{ c.printer }}<br><span class="muted small">{{ c.diameter_mm }} {{ c.nozzle_material }}</span></td>{% endif %}
     <td class="num"><b>{{ '%.4f'|format(c.flow_ratio) if c.flow_ratio else '—' }}</b>
+      {% if c.flow_raw and c.flow_raw != c.flow_ratio %}<br><span class="muted small nowrap" title="Before the {{ c.wall_offset|num }} mm wall offset">Raw {{ '%.4f'|format(c.flow_raw) }}</span>{% endif %}
       {% if c.p2_avg_wall %}<br><span class="muted small nowrap">P1 {{ '%.4f'|format(c.flow_pass1) if c.flow_pass1 else '—' }} → P2</span>{% endif %}</td>
     <td class="num">{{ c.pressure_advance if c.pressure_advance is not none else '—' }}</td>
     <td class="num nowrap hide-sm">{{ (c.nozzle_temp|int ~ '°C') if c.nozzle_temp else '—' }}</td>

@@ -22,7 +22,11 @@ EXTRA_COLS = [(c, "REAL") for c in P2_COLS] + [
     ("max_volumetric_speed", "REAL"),   # mm³/s
     ("retraction_length", "REAL"),      # mm
     ("retraction_speed", "REAL"),       # mm/s
+    ("flow_raw", "REAL"),              # final flow before the wall-offset correction
+    ("wall_offset", "REAL"),           # mm used for the correction (NULL = none applied)
 ]
+
+DEFAULT_WALL_OFFSET = 0.005   # mm: calipers read walls a few microns wide (layer wobble)
 
 SCHEMA = f"""
 PRAGMA foreign_keys = ON;
@@ -137,6 +141,20 @@ def init_db():
         for col, typ in EXTRA_COLS:
             if col not in have:
                 db.execute(f"ALTER TABLE calibrations ADD COLUMN {col} {typ}")
+        db.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT)")
+        db.execute("INSERT OR IGNORE INTO app_settings VALUES ('wall_offset', ?)",
+                   (str(DEFAULT_WALL_OFFSET),))
+        if "wall_offset" not in {r["name"] for r in db.execute("PRAGMA table_info(nozzles)")}:
+            db.execute("ALTER TABLE nozzles ADD COLUMN wall_offset REAL")   # NULL = use the default
+        if "show_nozzle_id" not in {r["name"] for r in db.execute("PRAGMA table_info(filaments)")}:
+            # which nozzle's latest calibration the home screen shows (NULL = latest of any nozzle)
+            db.execute("ALTER TABLE filaments ADD COLUMN show_nozzle_id INTEGER")
+        # Per filament *and* nozzle wall offset (no row = use the nozzle's offset)
+        db.execute("""CREATE TABLE IF NOT EXISTS filament_nozzle_offsets (
+            filament_id INTEGER NOT NULL REFERENCES filaments(id) ON DELETE CASCADE,
+            nozzle_id   INTEGER NOT NULL REFERENCES nozzles(id) ON DELETE CASCADE,
+            wall_offset REAL NOT NULL,
+            PRIMARY KEY (filament_id, nozzle_id))""")
         user_cols = {r["name"] for r in db.execute("PRAGMA table_info(users)")}
         if "view_only" not in user_cols:
             db.execute("ALTER TABLE users ADD COLUMN view_only INTEGER NOT NULL DEFAULT 0")
@@ -227,6 +245,91 @@ def find_or_create_line(db, brand, material, tags, temp=None, pa=None):
     return lid, True
 
 
+def default_wall_offset(db):
+    row = db.execute("SELECT value FROM app_settings WHERE key='wall_offset'").fetchone()
+    try:
+        return float(row["value"]) if row else DEFAULT_WALL_OFFSET
+    except (TypeError, ValueError):
+        return DEFAULT_WALL_OFFSET
+
+
+def wall_offset_source(db, nozzle_id, filament_id=None):
+    """(offset, where it came from). Most specific wins: filament > nozzle > default."""
+    if filament_id is not None:
+        row = db.execute("SELECT wall_offset FROM filament_nozzle_offsets WHERE filament_id=? AND nozzle_id=?",
+                         (filament_id, nozzle_id)).fetchone()
+        if row and row["wall_offset"] is not None:
+            return row["wall_offset"], "filament"
+    row = db.execute("SELECT wall_offset FROM nozzles WHERE id=?", (nozzle_id,)).fetchone()
+    if row and row["wall_offset"] is not None:
+        return row["wall_offset"], "nozzle"
+    return default_wall_offset(db), "default"
+
+
+def wall_offset_for(db, nozzle_id, filament_id=None):
+    return wall_offset_source(db, nozzle_id, filament_id)[0]
+
+
+def correct_flow(raw, offset, target):
+    """corrected = raw x (1 + wall_offset / target_line_width)"""
+    if raw is None:
+        return None
+    return raw * (1 + (offset or 0) / target)
+
+
+def _effective_offsets(db):
+    default = default_wall_offset(db)
+    return {r["id"]: (r["wall_offset"] if r["wall_offset"] is not None else default)
+            for r in db.execute("SELECT id, wall_offset FROM nozzles")}
+
+
+def recalc_rows(db, filament_id=None):
+    """Measured calibrations with what their corrected values should be under the current offsets
+    (filament > nozzle > default). Yields (row, new_values) only where something would change."""
+    offsets = _effective_offsets(db)
+    fil_off = {(r["filament_id"], r["nozzle_id"]): r["wall_offset"]
+               for r in db.execute("SELECT * FROM filament_nozzle_offsets")}
+    sql, args = "SELECT * FROM calibrations", ()
+    if filament_id is not None:
+        sql, args = sql + " WHERE filament_id=?", (filament_id,)
+    for r in db.execute(sql, args).fetchall():
+        target = r["target_line_width"] or 0.48
+        offset = fil_off.get((r["filament_id"], r["nozzle_id"]))
+        if offset is None:
+            offset = offsets.get(r["nozzle_id"], default_wall_offset(db))
+        meas = {k: r[k] for k in MEAS_COLS}
+        p2 = {f"p2_{k}": r[f"p2_{k}"] for k in MEAS_COLS}
+        avg1, raw1 = compute_flow(meas, target)
+        avg2, factor2 = compute_flow(p2, target, prefix="p2_")
+        if raw1 is None and factor2 is None:
+            continue                                   # typed-in flow only: nothing to recalculate
+        flow1 = correct_flow(raw1, offset, target) if raw1 is not None else r["flow_pass1"]
+        if factor2 is not None:
+            # keep the flow the pass-2 cube was actually printed at
+            pf = r["p2_print_flow"] or (round(flow1, 4) if flow1 else None)
+            if not pf:
+                continue
+            raw_final = pf * factor2
+            final = correct_flow(raw_final, offset, target)
+        else:
+            raw_final, final = raw1, flow1
+        new = {"avg_wall": avg1, "p2_avg_wall": avg2,
+               "flow_pass1": round(flow1, 4) if flow1 else None,
+               "flow_raw": round(raw_final, 4), "flow_ratio": round(final, 4), "wall_offset": offset}
+        if any(r[k] != v for k, v in new.items() if k not in ("avg_wall", "p2_avg_wall")):
+            yield r, new
+
+
+def recalc_all(db, filament_id=None):
+    """Apply recalc_rows; returns a list of (id, old flow, new flow)."""
+    changes = []
+    for r, new in list(recalc_rows(db, filament_id)):
+        db.execute(f"UPDATE calibrations SET {', '.join(f'{k}=?' for k in new)} WHERE id=?",
+                   (*new.values(), r["id"]))
+        changes.append((r["id"], r["flow_ratio"], new["flow_ratio"]))
+    return changes
+
+
 def compute_flow(meas: dict, target: float, prefix: str = ""):
     """Flow math: average of each side, average of sides, flow = target / avg.
     For pass 2 use prefix="p2_" and multiply the result by the flow it was printed at."""
@@ -256,3 +359,19 @@ def verify_password(pw: str, stored: str) -> bool:
         return hmac.compare_digest(calc.hex(), h)
     except (ValueError, TypeError):
         return False
+
+
+def filament_offsets(db, filament_id):
+    """{nozzle_id: offset} for the filament's own per-nozzle wall offsets."""
+    return {r["nozzle_id"]: r["wall_offset"] for r in db.execute(
+        "SELECT nozzle_id, wall_offset FROM filament_nozzle_offsets WHERE filament_id=?", (filament_id,))}
+
+
+def set_filament_offset(db, filament_id, nozzle_id, offset):
+    """offset None = go back to the nozzle's offset."""
+    if offset is None:
+        db.execute("DELETE FROM filament_nozzle_offsets WHERE filament_id=? AND nozzle_id=?",
+                   (filament_id, nozzle_id))
+    else:
+        db.execute("INSERT OR REPLACE INTO filament_nozzle_offsets VALUES (?,?,?)",
+                   (filament_id, nozzle_id, offset))

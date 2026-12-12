@@ -107,15 +107,45 @@
 </section>
 
 <section class="card">
+  <h2>Calibration</h2>
+  <p class="muted small">Calipers read cube walls a few microns wide because of layer-to-layer wobble, which makes the
+    measured flow come out low (worst on small nozzles). The flow is corrected by
+    <b>raw flow × (1 + wall offset ÷ target line width)</b>. The most specific offset wins:
+    a filament's own offset (set on its calibration form or Edit page), then the nozzle's (below), then this default.</p>
+  <form method="post" action="/settings/calibration" class="row-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="inline-label">Default Wall Offset (mm)
+      <input name="wall_offset" value="{{ wall_offset|num }}" inputmode="decimal" class="small-input" required></label>
+    <button>Save</button>
+  </form>
+  <div class="recalc">
+    {% if outdated %}
+    <p><b>{{ outdated }}</b> calibration{{ 's' if outdated != 1 }} {{ 'don\'t' if outdated != 1 else 'doesn\'t' }} match the current wall offsets yet
+       (older calibrations, or the default / a nozzle offset changed).</p>
+    {% else %}
+    <p class="muted">All measured calibrations match the current wall offsets.</p>
+    {% endif %}
+    <form method="post" action="/settings/recalculate"
+          onsubmit="return confirm('Recalculate the flow of {{ outdated }} calibration{{ 's' if outdated != 1 }} using the current wall offsets?\n\nRaw measurements are kept, only the corrected flow changes. Tip: run a backup first.')">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button {% if not outdated %}disabled{% endif %}>Update Calibrations</button>
+    </form>
+    <p class="muted small">Uses each calibration's own measurements and nozzle. Calibrations with only a typed-in flow are left alone.</p>
+  </div>
+</section>
+
+<section class="card">
   <h2>Nozzles</h2>
-  <p class="muted small">Renaming keeps all calibrations attached. Delete only works when nothing uses it.</p>
+  <p class="muted small">Renaming keeps all calibrations attached. Delete only works when nothing uses it.
+    Leave Wall Offset blank to use the default ({{ wall_offset|num }} mm).</p>
   <div class="scroll"><table class="grid">
-    <thead><tr><th>Size (mm)</th><th>Material</th><th>Notes</th><th>Calibrations</th><th></th></tr></thead>
+    <thead><tr><th>Size (mm)</th><th>Material</th><th>Wall Offset (mm)</th><th>Notes</th><th>Calibrations</th><th></th></tr></thead>
     <tbody>
     {% for n in nozzles %}
     <tr>
       <td><input form="nz{{ n.id }}" name="diameter_mm" value="{{ n.diameter_mm }}" inputmode="decimal" class="tiny-input" required></td>
       <td><input form="nz{{ n.id }}" name="material" value="{{ n.material }}" required></td>
+      <td><input form="nz{{ n.id }}" name="wall_offset" value="{{ n.wall_offset|num if n.wall_offset is not none else '' }}" inputmode="decimal" class="tiny-input" placeholder="{{ wall_offset|num }}"></td>
       <td><input form="nz{{ n.id }}" name="notes" value="{{ n.notes or '' }}"></td>
       <td class="num">{{ used_n.get(n.id, 0) }}</td>
       <td class="nowrap"><form id="nz{{ n.id }}" method="post" action="/settings/nozzles" class="inline">
@@ -130,7 +160,9 @@
   <form method="post" action="/settings/nozzles" class="row-form">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <input name="diameter_mm" placeholder="0.4" inputmode="decimal" required class="small-input">
-    <input name="material" placeholder="e.g. Hardened steel" required><input name="notes" placeholder="notes">
+    <input name="material" placeholder="e.g. Hardened steel" required>
+    <input name="wall_offset" placeholder="wall offset (blank = default)" inputmode="decimal">
+    <input name="notes" placeholder="notes">
     <button name="action" value="add">Add</button>
   </form>
 </section>

@@ -268,3 +268,20 @@ table.hist td.acts { overflow-wrap:normal; }
 table.grid td.mvs { white-space:normal; }
 td.mvs .unit { color:var(--muted); font-size:.85em; }
 .setup-note { border-left:4px solid var(--acc); }
+.inline-label { display:flex; align-items:center; gap:.6rem; margin:0; color:var(--fg); }
+.inline-label input { margin:0; }
+.result small.raw { display:block; font-size:.8rem; margin-top:.15rem; min-height:1em; }
+.recalc { border-top:1px solid var(--line); margin-top:1rem; padding-top:.6rem; }
+.recalc p { margin:.4rem 0; }
+button:disabled { opacity:.45; cursor:not-allowed; }
+.four { display:grid; gap:0 1rem; grid-template-columns:repeat(4, 1fr); }
+@media (max-width:900px) { .four { grid-template-columns:1fr 1fr; } }
+@media (max-width:640px) { .four { grid-template-columns:1fr; } }
+label small.muted { display:block; font-size:.75rem; margin-top:.2rem; }
+.notice { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; background:var(--card); border:1px solid var(--btn);
+          border-radius:10px; padding:.6rem 1rem; margin:1rem 0 0; }
+.notice button { margin:0; margin-left:auto; }
+
+.show-pick { margin:1rem 0 0; }
+.show-pick label { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; margin:0; color:var(--muted); font-size:.9rem; }
+.show-pick select { width:auto; min-width:14rem; margin:0; }

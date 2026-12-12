@@ -3,9 +3,11 @@
 Keeps a history of your 3D printer filament calibrations (flow ratio, pressure advance and temperature) in a small web app with user logins. Every calibration run is saved as a new entry, so older results are never overwritten. It runs on Ubuntu Server without Docker and is meant for use on your home or office network.
 
 - **Brand → material → subtypes → color → calibrations.** A product line is a brand + material plus subtype tags, e.g. Sunlu / PLA with the subtypes Plus + Matte. Each line has its own default temperature and pressure advance (PA). The home page groups lines by brand and material, and the subtype buttons filter the list. You can add and rename subtypes under Settings.
-- **Calibration** = date + printer model + nozzle + 12 wall measurements from a calibration cube (4 sides × bottom/middle/top). Flow = target line width (default 0.48) ÷ the average of the four side averages. It's shown live as you type, and Enter moves to the next box. PA, nozzle temperature, max volumetric speed, retraction length and speed, and notes are optional. PA, temperature, max volumetric speed and retraction carry over from the last calibration.
-- **Optional pass 2:** reprint the cube at the pass-1 flow and measure it again. The final flow is the pass-1 flow × (0.48 ÷ the pass-2 average). If you printed at a different flow, enter that value instead.
+- **Calibration** = date + printer model + nozzle + 12 wall measurements from a calibration cube (4 sides × bottom/middle/top). Raw flow = target line width (default 0.48) ÷ the average of the four side averages, then corrected for the wall offset (below). It's shown live as you type, and Enter moves to the next box. PA, nozzle temperature, max volumetric speed, retraction length and speed, and notes are optional. PA, temperature, max volumetric speed and retraction carry over from the last calibration.
+- **Wall offset correction:** calipers read cube walls a few microns wide (layer-to-layer wobble), so measured flow comes out low, especially on small nozzles. The app saves both the **raw** flow and the **corrected** flow = raw × (1 + wall offset ÷ target line width), and recommends the corrected one. The most specific offset wins: a **filament's** own offset **for that nozzle** (the Wall Offset box on its calibration form), then the **nozzle's** (Settings → Nozzles), then the **default** of 0.005 mm (Settings → Calibration). Example: target 0.24, walls average 0.244425 → raw 0.9819, corrected 1.0024. Set the default to 0 to turn the correction off. After changing the default or a nozzle's offset, click **Update Calibrations** (Settings → Calibration) to recalculate existing calibrations from their measurements. A color whose own offset changed shows an **Update** button on its page.
+- **Optional pass 2:** reprint the cube at the pass-1 flow and measure it again. The final flow is the pass-1 flow × (0.48 ÷ the pass-2 average), with the same wall-offset correction. If you printed at a different flow, enter that value instead.
 - **History** for each color: summary boxes for the latest flow, PA, temp, max volumetric speed and retraction, then every calibration run in a table, grouped by printer and nozzle. The home page lists each color's latest nozzle, flow, PA, temp, max volumetric speed and retraction.
+- **Home screen nozzle:** a color calibrated on more than one nozzle gets a **Home Screen Shows** dropdown on its page. Pick a nozzle to show its latest calibration on the home screen, or **Latest Calibration** to show whatever was calibrated last. Saving a new calibration switches it back to Latest.
 - **Colors:** a searchable list of about 150 color names, plus the colors you've already used. Transparent and dual/tri-color filaments are supported.
 - **Users:** Admin (everything), Editor (add and edit), View Only.
 - **Backup & Restore** under Settings (admins only): download a backup file, or upload one to restore it.
@@ -20,7 +22,7 @@ Keeps a history of your 3D printer filament calibrations (flow ratio, pressure a
 
 ![Calibration history](docs/screenshots/history.png)
 
-**New calibration:** enter the 12 wall measurements and the flow is calculated as you type.
+**New calibration:** enter the 12 wall measurements and the flow is calculated as you type, with the raw flow and the wall offset used shown underneath.
 
 ![New calibration](docs/screenshots/calibrate.png)
 
@@ -29,9 +31,10 @@ Keeps a history of your 3D printer filament calibrations (flow ratio, pressure a
 <tr><td><img src="docs/screenshots/home-dark.png" alt="Dark mode"></td><td><img src="docs/screenshots/phone.png" alt="Phone view"></td></tr>
 </table>
 
-**Settings** (admins only): users and roles, plus backup and restore.
+**Settings** (admins only): users and roles, the wall offset, and backup and restore.
 
 ![Users](docs/screenshots/settings-users.png)
+![Wall offset](docs/screenshots/settings-calibration.png)
 ![Backup and restore](docs/screenshots/settings-backup.png)
 
 ## 1. Server
