@@ -571,6 +571,12 @@ def cal_edit(request: Request, cid: int):
                       fil_offsets=db.filament_offsets(c, fil["id"]), **lookups(c))
 
 
+def pa_shorthand(v):
+    """Pressure advance typed as digits only (6, 022) means 0.6 / 0.022; 1.6 and .6 stay as typed."""
+    v = (v or "").strip()
+    return "0." + v if v.isdigit() else v
+
+
 @app.post("/calibrations/save")
 async def cal_save(request: Request):
     u = current_user(request, edit=True)
@@ -629,7 +635,7 @@ async def cal_save(request: Request):
         "flow_ratio": round(final, 4) if final else None,          # corrected = recommended
         "flow_raw": round(raw_final, 4) if raw_final else None,
         "wall_offset": offset if measured else None,
-        "pressure_advance": num(f.get("pressure_advance")),
+        "pressure_advance": num(pa_shorthand(f.get("pressure_advance"))),
         "nozzle_temp": num(f.get("nozzle_temp")),
         **extras,
         "notes": txt(f.get("notes")),

@@ -61,7 +61,7 @@
     <small class="muted raw" id="final_raw"></small></div>
 
   <div class="three">
-    <label>Pressure Advance <input name="pressure_advance" inputmode="decimal" value="{{ cal.pressure_advance if cal.pressure_advance is not none else '' }}"></label>
+    <label>Pressure Advance <input name="pressure_advance" id="pa" inputmode="decimal" title="Typing just digits adds the decimal point: 6 → 0.6, 022 → 0.022" value="{{ cal.pressure_advance if cal.pressure_advance is not none else '' }}"></label>
     <label>Nozzle Temp (°C) <input name="nozzle_temp" inputmode="decimal" value="{{ cal.nozzle_temp|int if cal.nozzle_temp else '' }}"></label>
     <label>Max Volumetric Speed (mm³/s) <input name="max_volumetric_speed" inputmode="decimal" value="{{ cal.max_volumetric_speed|num if cal.max_volumetric_speed is not none else '' }}"></label>
   </div>
@@ -138,5 +138,10 @@ $('nozzle').addEventListener('change', () => {
   }));
 });
 calc();
+// Pressure advance shorthand: digits only (6, 022) get a leading decimal point -> 0.6, 0.022
+$('pa').addEventListener('change', e => {
+  const v = e.target.value.trim();
+  if (/^\d+$/.test(v)) e.target.value = '0.' + v;
+});
 </script>
 {% endblock %}
