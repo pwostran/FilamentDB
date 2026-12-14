@@ -66,7 +66,7 @@
     <label>Max Volumetric Speed (mm³/s) <input name="max_volumetric_speed" inputmode="decimal" value="{{ cal.max_volumetric_speed|num if cal.max_volumetric_speed is not none else '' }}"></label>
   </div>
   <div class="three">
-    <label>Retraction Length (mm) <input name="retraction_length" inputmode="decimal" value="{{ cal.retraction_length|num if cal.retraction_length is not none else '' }}"></label>
+    <label>Retraction Length (mm) <input name="retraction_length" id="retr" inputmode="decimal" title="Typing just digits adds the decimal point: 8 → 0.8, 08 → 0.08" value="{{ cal.retraction_length|num if cal.retraction_length is not none else '' }}"></label>
     <label>Retraction Speed (mm/s) <input name="retraction_speed" inputmode="decimal" value="{{ cal.retraction_speed|num if cal.retraction_speed is not none else '' }}"></label>
   </div>
   <label>Notes <textarea name="notes" placeholder="Lot, spool, humidity, anything unusual">{{ cal.notes or '' }}</textarea></label>
@@ -138,8 +138,9 @@ $('nozzle').addEventListener('change', () => {
   }));
 });
 calc();
-// Pressure advance shorthand: digits only (6, 022) get a leading decimal point -> 0.6, 0.022
-$('pa').addEventListener('change', e => {
+// Shorthand for pressure advance and retraction length: digits only (6, 022) get a
+// leading decimal point -> 0.6, 0.022.  Anything with a "." (1.0, .6, 1.6) stays as typed.
+for (const id of ['pa', 'retr']) $(id).addEventListener('change', e => {
   const v = e.target.value.trim();
   if (/^\d+$/.test(v)) e.target.value = '0.' + v;
 });

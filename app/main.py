@@ -572,7 +572,7 @@ def cal_edit(request: Request, cid: int):
 
 
 def pa_shorthand(v):
-    """Pressure advance typed as digits only (6, 022) means 0.6 / 0.022; 1.6 and .6 stay as typed."""
+    """PA / retraction length typed as digits only (6, 022) means 0.6 / 0.022; 1.6 and .6 stay as typed."""
     v = (v or "").strip()
     return "0." + v if v.isdigit() else v
 
@@ -617,6 +617,7 @@ async def cal_save(request: Request):
         raw_final, final = raw1, flow1
 
     extras = {k: num(f.get(k)) for k in SLICER_FIELDS}
+    extras["retraction_length"] = num(pa_shorthand(f.get("retraction_length")))
     if final is None and num(f.get("pressure_advance")) is None and all(v is None for v in extras.values()):
         return redirect(request.headers.get("referer", "/"), request,
                         "Enter wall measurements, a flow ratio, pressure advance, or retraction / max volumetric speed")
