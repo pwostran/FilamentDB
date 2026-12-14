@@ -35,7 +35,7 @@
 </form>
 {% endif %}
 <div class="stats">
-  <div><span>Current Flow</span><b>{{ '%.4f'|format(f.flow_ratio) if f.flow_ratio else '—' }}</b>{% if f.flow_raw and f.flow_raw != f.flow_ratio %}<small class="muted">Raw {{ '%.4f'|format(f.flow_raw) }}</small>{% endif %}{% if latest_nozzle %}<small class="muted">{{ latest_nozzle }}</small>{% endif %}</div>
+  <div><span>Current Flow</span><b>{{ '%.4f'|format(f.flow_ratio) if f.flow_ratio else '—' }}{% if f.verified %}<span class="vchk" title="Verified with a test print">✓</span>{% endif %}</b>{% if f.flow_raw and f.flow_raw != f.flow_ratio %}<small class="muted">Raw {{ '%.4f'|format(f.flow_raw) }}</small>{% endif %}{% if latest_nozzle %}<small class="muted">{{ latest_nozzle }}</small>{% endif %}</div>
   <div><span>Pressure Advance</span><b>{{ f.pressure_advance if f.pressure_advance is not none else (f.default_pressure_advance or '—') }}</b></div>
   <div><span>Nozzle Temp</span><b>{{ (f.nozzle_temp or f.default_nozzle_temp)|int if (f.nozzle_temp or f.default_nozzle_temp) else '—' }}{% if f.nozzle_temp or f.default_nozzle_temp %}°C{% endif %}</b></div>
   <div><span title="Max Volumetric Speed">Max Vol. Speed</span><b>{% if f.max_volumetric_speed is not none %}{{ f.max_volumetric_speed|num }} <small class="unit">mm³/s</small>{% else %}—{% endif %}</b></div>
@@ -54,7 +54,7 @@
     <td><span class="nowrap">{{ c.calibrated_on|mdy or 'unknown' }}</span>
       {% if c.notes %}<div class="show-sm small muted">{{ c.notes }}</div>{% endif %}</td>
     {% if not grouped %}<td>{{ c.printer }}<br><span class="muted small">{{ c.diameter_mm }} {{ c.nozzle_material }}</span></td>{% endif %}
-    <td class="num"><b>{{ '%.4f'|format(c.flow_ratio) if c.flow_ratio else '—' }}</b>
+    <td class="num"><b>{{ '%.4f'|format(c.flow_ratio) if c.flow_ratio else '—' }}{% if c.verified %}<span class="vchk" title="Verified with a test print">✓</span>{% endif %}</b>
       {% if c.flow_raw and c.flow_raw != c.flow_ratio %}<br><span class="muted small nowrap" title="Before the {{ c.wall_offset|num }} mm wall offset">Raw {{ '%.4f'|format(c.flow_raw) }}</span>{% endif %}
       {% if c.p2_avg_wall %}<br><span class="muted small nowrap">P1 {{ '%.4f'|format(c.flow_pass1) if c.flow_pass1 else '—' }} → P2</span>{% endif %}</td>
     <td class="num">{{ c.pressure_advance if c.pressure_advance is not none else '—' }}</td>
@@ -84,7 +84,7 @@
   <div class="line-head">
     <h3><span class="tag">{{ n.label }}</span></h3>
     <div class="muted small">
-      Current Flow <b>{{ '%.4f'|format(last.flow_ratio) if last.flow_ratio else '—' }}</b>
+      Current Flow <b>{{ '%.4f'|format(last.flow_ratio) if last.flow_ratio else '—' }}{% if last.verified %}<span class="vchk" title="Verified with a test print">✓</span>{% endif %}</b>
       {% if last.pressure_advance is not none %} · PA <b>{{ last.pressure_advance }}</b>{% endif %}
       · {{ n.cals|length }} run{{ 's' if n.cals|length != 1 }}
     </div>

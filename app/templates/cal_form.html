@@ -70,6 +70,7 @@
     <label>Retraction Speed (mm/s) <input name="retraction_speed" inputmode="decimal" value="{{ cal.retraction_speed|num if cal.retraction_speed is not none else '' }}"></label>
   </div>
   <label>Notes <textarea name="notes" placeholder="Lot, spool, humidity, anything unusual">{{ cal.notes or '' }}</textarea></label>
+  <label class="check"><input type="checkbox" name="verified" {% if cal.verified %}checked{% endif %}> Verified With Test Print</label>
   <button>Save Calibration</button>
   <a class="btn secondary" href="/filaments/{{ f.id }}">Cancel</a>
 </form>

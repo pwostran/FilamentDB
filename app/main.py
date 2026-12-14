@@ -201,7 +201,7 @@ def color_options(c):
 LATEST_SQL = """
 SELECT f.*, pl.brand, pl.name AS line_name,
        cal.id AS cal_id, cal.flow_ratio, cal.pressure_advance, cal.nozzle_temp, cal.calibrated_on,
-       cal.retraction_length, cal.retraction_speed, cal.max_volumetric_speed, cal.flow_raw,
+       cal.retraction_length, cal.retraction_speed, cal.max_volumetric_speed, cal.flow_raw, cal.verified,
        noz.diameter_mm AS nozzle_size, noz.material AS nozzle_material,
        (SELECT COUNT(*) FROM calibrations x WHERE x.filament_id = f.id) AS runs,
        pl.default_nozzle_temp, pl.default_pressure_advance
@@ -633,6 +633,7 @@ async def cal_save(request: Request):
         "nozzle_temp": num(f.get("nozzle_temp")),
         **extras,
         "notes": txt(f.get("notes")),
+        "verified": 1 if f.get("verified") else 0,
     }
     with get_db() as c:
         if f.get("id"):

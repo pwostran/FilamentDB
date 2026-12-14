@@ -24,6 +24,7 @@ EXTRA_COLS = [(c, "REAL") for c in P2_COLS] + [
     ("retraction_speed", "REAL"),       # mm/s
     ("flow_raw", "REAL"),              # final flow before the wall-offset correction
     ("wall_offset", "REAL"),           # mm used for the correction (NULL = none applied)
+    ("verified", "INTEGER NOT NULL DEFAULT 0"),  # flow confirmed with a test print
 ]
 
 DEFAULT_WALL_OFFSET = 0.005   # mm: calipers read walls a few microns wide (layer wobble)

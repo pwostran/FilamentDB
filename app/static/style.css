@@ -285,3 +285,4 @@ label small.muted { display:block; font-size:.75rem; margin-top:.2rem; }
 .show-pick { margin:1rem 0 0; }
 .show-pick label { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; margin:0; color:var(--muted); font-size:.9rem; }
 .show-pick select { width:auto; min-width:14rem; margin:0; }
+.vchk, .stats span.vchk, .result span.vchk { display:inline; color:#2fbf5b; font-size:inherit; font-weight:700; margin-left:.2em; }
